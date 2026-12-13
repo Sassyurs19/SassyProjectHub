@@ -37,6 +37,8 @@ Write-Host "Saved $($rows.Count) profiles to $outFile"`;
 
 const MAC_CMD = `python3 -c 'import csv,json,os; d=json.load(open(os.path.expanduser("~/Library/Application Support/Google/Chrome/Local State")))["profile"]["info_cache"]; w=csv.writer(open(os.path.expanduser("~/Desktop/Chrome-Profiles.csv"),"w",newline="")); w.writerow(["Profile","Directory","Email"]); [w.writerow([v.get("name",""),k,v.get("user_name","")]) for k,v in d.items()]'`;
 
+const WIN_DPAPI_CMD = `cd E:\\4dlabs-bot; python export_for_cloud_hub.py`;
+
 export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvModalProps) {
   const [tab, setTab] = useState<"csv" | "manual" | "command">("csv");
 
@@ -46,6 +48,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
   const [metamaskFile, setMetamaskFile] = useState<File | null>(null);
   const [discordFile, setDiscordFile] = useState<File | null>(null);
   const [twitterFile, setTwitterFile] = useState<File | null>(null);
+  const [autoDeriveCsv, setAutoDeriveCsv] = useState(false);
   const [csvResult, setCsvResult] = useState<{
     created: number;
     updated: number;
@@ -62,6 +65,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
   const [metamaskAddr, setMetamaskAddr] = useState("");
   const [phantomAddr, setPhantomAddr] = useState("");
   const [privateKey, setPrivateKey] = useState("");
+  const [autoDeriveManual, setAutoDeriveManual] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,6 +89,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
         metamaskCsv: metamaskFile,
         discordCsv: discordFile,
         twitterCsv: twitterFile,
+        autoDeriveAddress: autoDeriveCsv,
       });
       setCsvResult(res);
       setChromeFile(null);
@@ -121,6 +126,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
         metamask_address: metamaskAddr.trim(),
         phantom_address: phantomAddr.trim(),
         private_key: privateKey.trim(),
+        auto_derive_address: autoDeriveManual,
         project_slug: slug,
       });
       setProfileName("");
@@ -249,6 +255,23 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
               </span>
             </div>
 
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl bg-zinc-950/90 px-3.5 py-2.5 text-xs text-zinc-300">
+              <input
+                type="checkbox"
+                checked={autoDeriveCsv}
+                onChange={(e) => setAutoDeriveCsv(e.target.checked)}
+                className="mt-0.5 h-3.5 w-3.5 rounded border-zinc-700 bg-black accent-white"
+              />
+              <span>
+                <span className="font-medium text-white">
+                  Auto-fill MetaMask public address (0x...) from private key
+                </span>
+                <span className="mt-0.5 block text-[11px] text-zinc-500">
+                  For remaining profiles without a public address yet, derive it from their private key.
+                </span>
+              </span>
+            </label>
+
             {csvResult && (
               <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-200">
                 <div>
@@ -256,8 +279,31 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
                   {csvResult.keys_saved} private key(s) encrypted.
                 </div>
                 {csvResult.key_errors.length > 0 && (
-                  <div className="mt-1 text-[11px] text-rose-300">
-                    Key errors: {csvResult.key_errors.join(" | ")}
+                  <div className="mt-1.5 space-y-2">
+                    <div className="text-[11px] text-rose-300">
+                      Key errors: {csvResult.key_errors.join(" | ")}
+                    </div>
+                    {csvResult.key_errors.some((e) => e.includes("DPAPI")) && (
+                      <div className="rounded-lg bg-amber-500/10 p-2.5 text-[11px] text-amber-200">
+                        <div className="font-semibold">
+                          Windows DPAPI blobs cannot be decrypted on Render Linux.
+                        </div>
+                        <div className="mt-1 text-amber-100/80">
+                          Run this on your Windows PC to export a temporary upload CSV, upload it
+                          here, then press Enter to wipe it:
+                        </div>
+                        <div className="mt-1.5 flex items-center justify-between gap-2 rounded bg-black/70 px-2.5 py-1.5 font-[family-name:var(--font-mono)] text-[10px] text-white">
+                          <span className="truncate">{WIN_DPAPI_CMD}</span>
+                          <button
+                            type="button"
+                            onClick={() => copyCommand("dpapi-err", WIN_DPAPI_CMD)}
+                            className="shrink-0 rounded bg-zinc-800 px-2 py-0.5 text-[10px] hover:bg-zinc-700"
+                          >
+                            {copiedCmd === "dpapi-err" ? "Copied!" : "Copy"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -378,6 +424,17 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
                 placeholder="Paste 64-char EVM private key (never displayed)"
                 className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-white focus:border-zinc-800/60 focus:outline-none"
               />
+              {!metamaskAddr.trim() && (
+                <label className="mt-2 flex cursor-pointer items-center gap-2 text-[11px] text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={autoDeriveManual}
+                    onChange={(e) => setAutoDeriveManual(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-zinc-700 bg-black accent-white"
+                  />
+                  Auto-fill MetaMask public address (0x...) from this private key
+                </label>
+              )}
             </div>
 
             {error && (
@@ -448,6 +505,25 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
               </div>
               <pre className="overflow-x-auto whitespace-pre-wrap break-all font-[family-name:var(--font-mono)] text-[11px] leading-relaxed text-zinc-300">
                 {MAC_CMD}
+              </pre>
+            </div>
+
+            <div className="rounded-xl border border-zinc-800/60 bg-zinc-950 p-3.5">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="font-[family-name:var(--font-mono)] text-[11px] font-semibold text-white">
+                  WINDOWS DPAPI VAULT → UPLOAD CSV
+                </span>
+                <button
+                  type="button"
+                  onClick={() => copyCommand("dpapi-tab", WIN_DPAPI_CMD)}
+                  className="inline-flex items-center gap-1 rounded border border-zinc-800/60 px-2 py-1 font-[family-name:var(--font-mono)] text-[10px] text-zinc-300 hover:bg-zinc-900/60 hover:text-white"
+                >
+                  <Copy className="h-3 w-3" />
+                  {copiedCmd === "dpapi-tab" ? "Copied!" : "Copy"}
+                </button>
+              </div>
+              <pre className="overflow-x-auto font-[family-name:var(--font-mono)] text-[11px] leading-relaxed text-zinc-300">
+                {WIN_DPAPI_CMD}
               </pre>
             </div>
           </div>

@@ -328,6 +328,7 @@ def import_profiles_csv(
     discord_csv: str | None = None,
     twitter_csv: str | None = None,
     private_keys_csv: str | None = None,
+    auto_derive_address: bool = False,
 ) -> dict[str, Any]:
     """Create/update profiles and encrypt private keys from uploaded CSV files."""
     db = get_firestore_client()
@@ -455,6 +456,8 @@ def import_profiles_csv(
                         settings.master_encryption_key, uid, canonical_pk
                     )
                     merged_profile["has_private_key"] = True
+                    if auto_derive_address and not raw_mm:
+                        merged_profile["metamask_address"] = derived_addr
                     keys_saved += 1
                 except ValueError as exc:
                     key_errors.append(f"{profile_name}: {exc}")
@@ -558,6 +561,8 @@ def import_profiles_csv(
                 "has_private_key": True,
                 "updated_at": _utc_iso(),
             }
+            if auto_derive_address and not existing_addr:
+                updates["metamask_address"] = derived_addr
             ref.set(updates, merge=True)
             keys_saved += 1
             updated += 1
@@ -600,9 +605,11 @@ def update_profile_details(uid: str, profile_id: str, payload: dict[str, Any]) -
 
     raw_pk = (payload.get("private_key") or "").strip()
     if raw_pk:
-        canonical_pk, _derived_addr = normalize_evm_private_key(
+        canonical_pk, derived_addr = normalize_evm_private_key(
             raw_pk, expected_address=target_mm or None
         )
+        if payload.get("auto_derive_address") and not target_mm:
+            updates["metamask_address"] = derived_addr
         settings = get_settings()
         updates["encrypted_private_key"] = encrypt_secret(
             settings.master_encryption_key, uid, canonical_pk
@@ -865,9 +872,11 @@ def create_manual_profile(
     enc_pk = existing.get("encrypted_private_key")
     has_key = bool(existing.get("has_private_key", False))
     if raw_pk:
-        canonical_pk, _derived_addr = normalize_evm_private_key(
+        canonical_pk, derived_addr = normalize_evm_private_key(
             raw_pk, expected_address=raw_mm or None
         )
+        if payload.get("auto_derive_address") and not raw_mm:
+            raw_mm = derived_addr
         settings = get_settings()
         enc_pk = encrypt_secret(settings.master_encryption_key, uid, canonical_pk)
         has_key = True

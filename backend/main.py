@@ -77,6 +77,7 @@ class UpdateProfileRequest(BaseModel):
     metamask_address: str | None = None
     phantom_address: str | None = None
     private_key: str | None = None
+    auto_derive_address: bool = False
 
 
 class CreateManualProfileRequest(BaseModel):
@@ -88,6 +89,7 @@ class CreateManualProfileRequest(BaseModel):
     metamask_address: str = ""
     phantom_address: str = ""
     private_key: str = ""
+    auto_derive_address: bool = False
     project_slug: str | None = None
 
 
@@ -151,6 +153,7 @@ async def api_import_csv(
     twitter_csv: UploadFile | None = File(default=None),
     private_keys_csv: UploadFile | None = File(default=None),
     chrome_profiles_text: str | None = Form(default=None),
+    auto_derive_address: bool = Form(default=False),
     user: AuthUser = Depends(require_allowed_user),
 ) -> dict[str, Any]:
     chrome_text: str | None = None
@@ -189,6 +192,7 @@ async def api_import_csv(
             discord_csv=disc_text,
             twitter_csv=tw_text,
             private_keys_csv=pk_text,
+            auto_derive_address=auto_derive_address,
         )
         return summary
     except KeyError as exc:

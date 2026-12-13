@@ -174,6 +174,7 @@ export async function importProjectCsvs(
     metamaskCsv?: File | null;
     discordCsv?: File | null;
     twitterCsv?: File | null;
+    autoDeriveAddress?: boolean;
   }
 ) {
   const form = new FormData();
@@ -182,6 +183,7 @@ export async function importProjectCsvs(
   if (files.metamaskCsv) form.append("metamask_csv", files.metamaskCsv);
   if (files.discordCsv) form.append("discord_csv", files.discordCsv);
   if (files.twitterCsv) form.append("twitter_csv", files.twitterCsv);
+  form.append("auto_derive_address", String(Boolean(files.autoDeriveAddress)));
 
   return apiFetch<{
     created: number;
@@ -206,6 +208,7 @@ export function updateProfile(
     metamask_address?: string;
     phantom_address?: string;
     private_key?: string;
+    auto_derive_address?: boolean;
   }
 ) {
   return apiFetch<{ profile: AccountRow }>(`/api/profiles/${encodeURIComponent(profileId)}`, {
@@ -293,6 +296,7 @@ export function createManualProfile(payload: {
   metamask_address?: string;
   phantom_address?: string;
   private_key?: string;
+  auto_derive_address?: boolean;
   project_slug?: string | null;
 }) {
   return apiFetch<{ profile: AccountRow }>("/api/profiles", {

@@ -39,6 +39,7 @@ export function ProfileDrawer({
   const [metamaskAddress, setMetamaskAddress] = useState("");
   const [phantomAddress, setPhantomAddress] = useState("");
   const [privateKey, setPrivateKey] = useState("");
+  const [autoDeriveAddress, setAutoDeriveAddress] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -54,6 +55,7 @@ export function ProfileDrawer({
     setMetamaskAddress(account.metamask_address || "");
     setPhantomAddress(account.phantom_address || "");
     setPrivateKey("");
+    setAutoDeriveAddress(false);
     setMessage(null);
   }, [account]);
 
@@ -73,7 +75,9 @@ export function ProfileDrawer({
         twitter_name: twitterName,
         metamask_address: metamaskAddress,
         phantom_address: phantomAddress,
-        ...(privateKey.trim() ? { private_key: privateKey.trim() } : {}),
+        ...(privateKey.trim()
+          ? { private_key: privateKey.trim(), auto_derive_address: autoDeriveAddress }
+          : {}),
       });
       setPrivateKey("");
       setMessage({ type: "ok", text: "Profile & encrypted vault updated." });
@@ -345,6 +349,17 @@ export function ProfileDrawer({
               }
               className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-white focus:border-zinc-800/60 focus:outline-none"
             />
+            {!metamaskAddress.trim() && (
+              <label className="mt-2 flex cursor-pointer items-center gap-2 text-[11px] text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={autoDeriveAddress}
+                  onChange={(e) => setAutoDeriveAddress(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-zinc-700 bg-black accent-white"
+                />
+                Auto-fill MetaMask public address (0x...) from this private key
+              </label>
+            )}
             <div className="mt-2 flex items-center justify-between text-[11px] text-zinc-400">
               <span>AES-256-GCM encrypted; used in memory only for Buzz.</span>
               {account.has_private_key && (
