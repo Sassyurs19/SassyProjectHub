@@ -9,6 +9,7 @@ import {
   Flame,
   Fuel,
   KeyRound,
+  RefreshCw,
   Trophy,
 } from "lucide-react";
 
@@ -18,9 +19,21 @@ import {
   AnalysisOverview,
   fetchAnalysis,
   fetchMe,
+  streamVerifyProject,
   UserProfile,
 } from "@/lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
+
+function shortAddr(addr?: string) {
+  if (!addr) return "—";
+  if (addr.length <= 14) return addr;
+  return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
+}
+
+function fmtPts(val: number | null | undefined): string {
+  if (val === null || val === undefined) return "—";
+  return Number.isInteger(val) ? String(val) : val.toFixed(1);
+}
 
 export default function AnalysisPage() {
   const router = useRouter();
@@ -28,6 +41,8 @@ export default function AnalysisPage() {
   const [data, setData] = useState<AnalysisOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const [me, overview] = await Promise.all([fetchMe(), fetchAnalysis()]);
@@ -57,27 +72,76 @@ export default function AnalysisPage() {
     return () => unsub();
   }, [load, router]);
 
+  async function handleSyncPoints() {
+    setSyncing(true);
+    setSyncStatus("Connecting to dapp.4dlabs.space...");
+    try {
+      await streamVerifyProject("4dlabs", {}, (ev) => {
+        if (ev.type === "progress") {
+          setSyncStatus(`Syncing ${ev.profile_name} (${ev.index}/${ev.total})...`);
+        } else if (ev.type === "done") {
+          setSyncStatus(
+            `Synced ${ev.total || 0} wallets -> Done Today: ${ev.done_today || 0} | Pending: ${ev.pending_today || 0}`
+          );
+        } else if (ev.type === "error") {
+          setSyncStatus(`Error: ${ev.detail}`);
+        }
+      });
+      await load();
+    } catch (err) {
+      setSyncStatus(err instanceof Error ? err.message : "Sync failed.");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   if (loading) {
-    return <LoadingScreen title="SASSYPROJECT HUB" subtitle="COMPUTING ANALYTICS..." />;
+    return <LoadingScreen />;
   }
 
   const kpis = data?.kpis;
   const trend = data?.daily_trend || [];
   const maxDayCount = Math.max(1, ...trend.map((d) => d.success + d.failed));
+  const leaderboard = data?.leaderboard || [];
 
   return (
     <div className="min-h-screen">
       <Navbar user={user} />
 
       <main className="mx-auto max-w-7xl px-4 pt-6 pb-24 sm:px-6 md:py-8">
-        <div className="mb-5 sm:mb-6">
-          <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
-            Analytics &amp; Scores
-          </h1>
-          <p className="text-xs text-zinc-400 sm:text-sm">
-            14-day check-in reliability, gas telemetry, and per-profile score rankings.
-          </p>
+        <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
+              Analytics &amp; Leaderboard
+            </h1>
+            <p className="text-xs text-zinc-400 sm:text-sm">
+              Real 4DLabs wallet points, global rank breakdown, and 14-day reliability.
+            </p>
+          </div>
+
+          <button
+            onClick={handleSyncPoints}
+            disabled={syncing}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:opacity-50 sm:w-auto"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+            {syncing ? "Syncing 4DLabs..." : "Verify & Sync Real Points"}
+          </button>
         </div>
+
+        {syncStatus && (
+          <div className="mb-5 flex items-center justify-between rounded-xl bg-[#070709]/95 px-4 py-2.5 font-[family-name:var(--font-mono)] text-[11px] text-zinc-200">
+            <span className="pointer-events-none select-none">{syncStatus}</span>
+            {!syncing && (
+              <button
+                onClick={() => setSyncStatus(null)}
+                className="text-[10px] text-zinc-500 hover:text-white"
+              >
+                CLEAR
+              </button>
+            )}
+          </div>
+        )}
 
         {error && (
           <div className="mb-6 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-300">
@@ -90,8 +154,8 @@ export default function AnalysisPage() {
             {/* KPI Grid */}
             <div className="mb-6 grid grid-cols-2 gap-3 sm:mb-8 sm:gap-4 lg:grid-cols-5">
               <KpiCard
-                label="Portfolio Score"
-                value={`${kpis.total_score} pts`}
+                label="Total Real Points"
+                value={`${fmtPts(kpis.total_score)} pts`}
                 sub={`${kpis.total_projects} active project(s)`}
                 icon={<Trophy className="h-4 w-4 text-emerald-400" />}
               />
@@ -122,9 +186,187 @@ export default function AnalysisPage() {
               />
             </div>
 
+            {/* Clear Portfolio Leaderboard First for Fast Overview */}
+            <section className="mb-6 sm:mb-8">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Award className="h-4 w-4 text-emerald-400" />
+                  <h2 className="text-sm font-semibold text-white">
+                    Wallet Points Leaderboard
+                  </h2>
+                </div>
+                <span className="font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
+                  Sorted by real verified total points ({leaderboard.length} wallets)
+                </span>
+              </div>
+
+              {/* Mobile Leaderboard Cards */}
+              <div className="space-y-2.5 md:hidden">
+                {leaderboard.map((row, idx) => {
+                  const bonusPts =
+                    row.social_score !== null && row.social_score !== undefined
+                      ? (row.social_score || 0) + (row.refer_score || 0)
+                      : null;
+                  return (
+                    <div
+                      key={row.id}
+                      className="rounded-2xl bg-[#070709]/95 p-4"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-[family-name:var(--font-mono)] text-xs font-bold ${
+                              idx === 0
+                                ? "bg-amber-400/20 text-amber-300"
+                                : idx === 1
+                                ? "bg-zinc-300/15 text-zinc-200"
+                                : idx === 2
+                                ? "bg-orange-400/15 text-orange-300"
+                                : "bg-zinc-900 text-zinc-400"
+                            }`}
+                          >
+                            #{idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-semibold text-white">
+                              {row.profile_name}
+                              {row.chrome_dir && (
+                                <span className="ml-1.5 font-[family-name:var(--font-mono)] text-[10px] font-normal text-zinc-500">
+                                  {row.chrome_dir}
+                                </span>
+                              )}
+                            </div>
+                            <div className="truncate font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
+                              {shortAddr(row.metamask_address)} · {row.email || "No email"}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 text-right">
+                          <div className="font-[family-name:var(--font-mono)] text-base font-bold text-white">
+                            {fmtPts(row.total_score)}{" "}
+                            <span className="text-[10px] font-normal text-zinc-400">pts</span>
+                          </div>
+                          <div className="font-[family-name:var(--font-mono)] text-[10px]">
+                            <span
+                              className={
+                                row.checked_in_today ? "text-emerald-400" : "text-amber-300"
+                              }
+                            >
+                              {row.checked_in_today ? "Done" : "Pending"}
+                            </span>
+                            <span className="ml-1.5 text-zinc-500">{row.max_streak}d</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-zinc-900 pt-2.5 font-[family-name:var(--font-mono)] text-[10px] text-zinc-400">
+                        <span>Check-In: {fmtPts(row.checkin_score)}</span>
+                        <span>·</span>
+                        <span>Social/Ref: {fmtPts(bonusPts)}</span>
+                        <span>·</span>
+                        <span>
+                          4D Rank: {row.website_rank && row.website_rank > 0 ? `#${row.website_rank}` : "—"}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Leaderboard Table */}
+              <div className="hidden overflow-hidden rounded-2xl bg-[#070709]/95 md:block">
+                <div className="sassy-scroll max-h-[480px] overflow-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="sticky top-0 z-10 border-b border-zinc-900 bg-[#0b0b0e] font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-400">
+                      <tr>
+                        <th className="px-4 py-3">Rank</th>
+                        <th className="px-4 py-3">Profile &amp; Wallet</th>
+                        <th className="px-4 py-3">Today</th>
+                        <th className="px-4 py-3">Streak</th>
+                        <th className="px-4 py-3">Check-In Pts</th>
+                        <th className="px-4 py-3">Social &amp; Refer</th>
+                        <th className="px-4 py-3">4D Global Rank</th>
+                        <th className="px-4 py-3 text-right">Real Total Points</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-900/70">
+                      {leaderboard.map((row, idx) => {
+                        const bonusPts =
+                          row.social_score !== null && row.social_score !== undefined
+                            ? (row.social_score || 0) + (row.refer_score || 0)
+                            : null;
+                        return (
+                          <tr key={row.id} className="transition hover:bg-zinc-900/40">
+                            <td className="px-4 py-3">
+                              <span
+                                className={`inline-flex h-6 min-w-[28px] items-center justify-center rounded-md px-1.5 font-[family-name:var(--font-mono)] text-[11px] font-bold ${
+                                  idx === 0
+                                    ? "bg-amber-400/20 text-amber-300"
+                                    : idx === 1
+                                    ? "bg-zinc-300/15 text-zinc-200"
+                                    : idx === 2
+                                    ? "bg-orange-400/15 text-orange-300"
+                                    : "text-zinc-400"
+                                }`}
+                              >
+                                #{String(idx + 1).padStart(2, "0")}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="font-semibold text-white">
+                                {row.profile_name}
+                                {row.chrome_dir && (
+                                  <span className="ml-2 font-[family-name:var(--font-mono)] text-[10px] font-normal text-zinc-500">
+                                    {row.chrome_dir}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
+                                {shortAddr(row.metamask_address)} · {row.email || "—"}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span
+                                className={`rounded-full px-2 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold ${
+                                  row.checked_in_today
+                                    ? "bg-emerald-500/15 text-emerald-300"
+                                    : "bg-amber-500/15 text-amber-300"
+                                }`}
+                              >
+                                {row.checked_in_today ? "DONE" : "PENDING"}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-zinc-200">
+                              {row.max_streak}d
+                            </td>
+                            <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-zinc-300">
+                              {fmtPts(row.checkin_score)}
+                            </td>
+                            <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-zinc-300">
+                              {fmtPts(bonusPts)}
+                            </td>
+                            <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-zinc-400">
+                              {row.website_rank && row.website_rank > 0
+                                ? `#${row.website_rank.toLocaleString()}`
+                                : "—"}
+                            </td>
+                            <td className="px-4 py-3 text-right font-[family-name:var(--font-mono)] text-sm font-bold text-white">
+                              {fmtPts(row.total_score)}{" "}
+                              <span className="text-[10px] font-normal text-zinc-400">pts</span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+
             {/* 14-Day Activity Chart + Project Breakdown */}
-            <div className="mb-6 grid gap-4 sm:mb-8 sm:gap-6 lg:grid-cols-12">
-              <div className="rounded-2xl border border-zinc-800/60 bg-[#050505] p-4 sm:p-6 lg:col-span-7">
+            <div className="grid gap-4 sm:gap-6 lg:grid-cols-12">
+              <div className="rounded-2xl bg-[#070709]/95 p-4 sm:p-6 lg:col-span-7">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-semibold text-white">14-Day Buzz Activity</h2>
@@ -180,7 +422,7 @@ export default function AnalysisPage() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-zinc-800/60 bg-[#050505] p-4 sm:p-6 lg:col-span-5">
+              <div className="rounded-2xl bg-[#070709]/95 p-4 sm:p-6 lg:col-span-5">
                 <h2 className="mb-4 text-sm font-semibold text-white">Project Breakdown</h2>
                 <div className="space-y-3">
                   {(data?.projects || []).map((proj) => {
@@ -191,7 +433,7 @@ export default function AnalysisPage() {
                     return (
                       <div
                         key={proj.slug}
-                        className="rounded-xl border border-zinc-800/60 bg-black p-3.5"
+                        className="rounded-xl bg-black/80 p-3.5"
                       >
                         <div className="mb-1.5 flex items-center justify-between text-xs">
                           <span className="inline-flex items-center gap-2 font-semibold text-white">
@@ -204,8 +446,8 @@ export default function AnalysisPage() {
                             )}
                             {proj.name}
                           </span>
-                          <span className="font-[family-name:var(--font-mono)] text-zinc-300">
-                            {proj.total_score} pts
+                          <span className="font-[family-name:var(--font-mono)] text-zinc-200">
+                            {fmtPts(proj.total_score)} pts
                           </span>
                         </div>
                         <div className="mb-2 flex justify-between font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
@@ -226,112 +468,6 @@ export default function AnalysisPage() {
                 </div>
               </div>
             </div>
-
-            {/* Leaderboard */}
-            <section>
-              <div className="mb-3 flex items-center gap-2">
-                <Award className="h-4 w-4 text-white" />
-                <h2 className="text-sm font-semibold text-white">
-                  Profile Score &amp; Streak Leaderboard
-                </h2>
-              </div>
-
-              {/* Mobile Leaderboard Cards */}
-              <div className="space-y-2 md:hidden">
-                {(data?.leaderboard || []).map((row, idx) => (
-                  <div
-                    key={row.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800/60 bg-[#050505] px-4 py-3"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="font-[family-name:var(--font-mono)] text-xs font-semibold text-zinc-500">
-                        #{String(idx + 1).padStart(2, "0")}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-semibold text-white">
-                          {row.profile_name}
-                          {row.chrome_dir && (
-                            <span className="ml-1.5 font-[family-name:var(--font-mono)] text-[10px] font-normal text-zinc-500">
-                              {row.chrome_dir}
-                            </span>
-                          )}
-                        </div>
-                        <div className="truncate text-[11px] text-zinc-400">
-                          {row.email || "No email"}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="shrink-0 text-right">
-                      <div className="font-[family-name:var(--font-mono)] text-xs font-semibold text-white">
-                        {row.total_score} pts
-                      </div>
-                      <div className="mt-0.5 flex items-center justify-end gap-2 font-[family-name:var(--font-mono)] text-[10px]">
-                        <span className="text-zinc-500">{row.max_streak}d</span>
-                        <span
-                          className={
-                            row.checked_in_today ? "text-emerald-400" : "text-amber-300"
-                          }
-                        >
-                          {row.checked_in_today ? "Done" : "Pending"}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Desktop Leaderboard Table */}
-              <div className="hidden overflow-hidden rounded-2xl border border-zinc-800/60 bg-[#050505] md:block">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-zinc-800/60 bg-zinc-950 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-400">
-                      <tr>
-                        <th className="px-4 py-3">Rank</th>
-                        <th className="px-4 py-3">Profile</th>
-                        <th className="px-4 py-3">Email</th>
-                        <th className="px-4 py-3">Today</th>
-                        <th className="px-4 py-3">Max Streak</th>
-                        <th className="px-4 py-3 text-right">Total Score</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-900/80">
-                      {(data?.leaderboard || []).map((row, idx) => (
-                        <tr key={row.id} className="hover:bg-zinc-900/80]">
-                          <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-zinc-400">
-                            #{String(idx + 1).padStart(2, "0")}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className="font-semibold text-white">{row.profile_name}</span>
-                            {row.chrome_dir && (
-                              <span className="ml-2 font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
-                                ({row.chrome_dir})
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-zinc-300">{row.email || "-"}</td>
-                          <td className="px-4 py-3">
-                            <span
-                              className={
-                                row.checked_in_today ? "text-emerald-400" : "text-amber-300"
-                              }
-                            >
-                              {row.checked_in_today ? "Done" : "Pending"}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-zinc-200">
-                            {row.max_streak}d
-                          </td>
-                          <td className="px-4 py-3 text-right font-[family-name:var(--font-mono)] font-semibold text-white">
-                            {row.total_score} pts
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </section>
           </>
         )}
       </main>
@@ -353,7 +489,7 @@ function KpiCard({
   className?: string;
 }) {
   return (
-    <div className={`rounded-2xl border border-zinc-800/60 bg-[#050505] p-3.5 sm:p-4 ${className}`}>
+    <div className={`rounded-2xl bg-[#070709]/95 p-3.5 sm:p-4 ${className}`}>
       <div className="flex items-center justify-between font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
         <span>{label}</span>
         {icon}

@@ -239,7 +239,7 @@ export default function ProjectsHubPage() {
                 <div className="flex items-center gap-2">
                   <Link
                     href={`/project?slug=${encodeURIComponent(proj.slug)}`}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-800/60 bg-white/[0.03] px-3 py-2 text-xs font-medium text-white transition hover:border-zinc-800/60 hover:bg-zinc-900/80]"
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-800/60 bg-white/[0.03] px-3 py-2 text-xs font-medium text-white transition hover:border-zinc-800/60 hover:bg-zinc-900/80"
                   >
                     Open Workspace <ArrowRight className="h-3.5 w-3.5" />
                   </Link>

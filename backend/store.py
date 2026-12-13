@@ -108,7 +108,8 @@ def list_projects(uid: str) -> list[dict[str, Any]]:
         checked_today = sum(
             1 for a in enabled_accounts if a.get("last_checkin_date") == today
         )
-        total_score = sum(int(a.get("total_score", 0) or 0) for a in enabled_accounts)
+        total_score = sum(float(a.get("total_score", 0) or 0) for a in enabled_accounts)
+        total_score_out: int | float = int(total_score) if total_score.is_integer() else round(total_score, 2)
         projects_out.append(
             {
                 "slug": slug,
@@ -124,7 +125,7 @@ def list_projects(uid: str) -> list[dict[str, Any]]:
                 "total_accounts": len(enabled_accounts),
                 "checked_in_today": checked_today,
                 "pending_today": max(0, len(enabled_accounts) - checked_today),
-                "total_score": total_score,
+                "total_score": total_score_out,
             }
         )
 
@@ -209,11 +210,18 @@ def get_project_workspace(uid: str, slug: str) -> dict[str, Any]:
         if acct is None:
             continue
         checked_today = acct.get("last_checkin_date") == today
+        raw_score = float(acct.get("total_score", 0) or 0)
+        score_val: int | float = int(raw_score) if raw_score.is_integer() else round(raw_score, 2)
         rows.append(
             {
                 **prof,
                 "enabled": bool(acct.get("enabled", True)),
-                "total_score": int(acct.get("total_score", 0) or 0),
+                "total_score": score_val,
+                "checkin_score": acct.get("checkin_score"),
+                "social_score": acct.get("social_score"),
+                "refer_score": acct.get("refer_score"),
+                "website_rank": acct.get("website_rank"),
+                "last_verified_at": acct.get("last_verified_at", ""),
                 "streak": int(acct.get("streak", 0) or 0),
                 "last_checkin_date": acct.get("last_checkin_date", ""),
                 "last_checkin_at": acct.get("last_checkin_at", ""),
@@ -736,45 +744,96 @@ def sync_verified_checkin(
     region: str = "",
     tx_hash: str = "",
     website_score: float | None = None,
+    checkin_score: float | None = None,
+    social_score: float | None = None,
+    refer_score: float | None = None,
+    cumulative_rank: int | None = None,
+    consecutive_days: int | None = None,
+    profile_name: str = "",
+    metamask_address: str = "",
 ) -> dict[str, Any]:
-    """Sync live 4DLabs website / on-chain verification status into Firestore."""
+    """Sync live 4DLabs website / on-chain verification status and real points into Firestore."""
     db = get_firestore_client()
     pdoc_ref = _user_ref(db, uid).collection("projects").document(slug)
     acct_ref = pdoc_ref.collection("accounts").document(profile_id)
     acct = acct_ref.get().to_dict() or {}
 
+    now_iso = _utc_iso()
     today = _today_utc_str()
     yesterday = (_utc_now() - timedelta(days=1)).strftime("%Y-%m-%d")
-    prev_score = int(acct.get("total_score", 0) or 0)
+    prev_score = float(acct.get("total_score", 0) or 0)
     prev_streak = int(acct.get("streak", 0) or 0)
     prev_date = acct.get("last_checkin_date", "")
 
-    updates: dict[str, Any] = {"profile_id": profile_id, "enabled": True}
+    def _clean_num(val: float) -> int | float:
+        return int(val) if float(val).is_integer() else round(float(val), 2)
+
+    updates: dict[str, Any] = {
+        "profile_id": profile_id,
+        "enabled": True,
+        "last_verified_at": now_iso,
+    }
     if website_score is not None:
-        updates["total_score"] = max(prev_score, int(round(website_score)))
+        updates["total_score"] = _clean_num(website_score)
+    if checkin_score is not None:
+        updates["checkin_score"] = _clean_num(checkin_score)
+    if social_score is not None:
+        updates["social_score"] = _clean_num(social_score)
+    if refer_score is not None:
+        updates["refer_score"] = _clean_num(refer_score)
+    if cumulative_rank is not None:
+        updates["website_rank"] = int(cumulative_rank)
+    if consecutive_days is not None:
+        updates["streak"] = int(consecutive_days)
+
     if checked_in_today:
         updates["last_checkin_date"] = today
-        updates["last_checkin_at"] = acct.get("last_checkin_at") or _utc_iso()
+        updates["last_checkin_at"] = acct.get("last_checkin_at") or now_iso
         updates["last_status"] = "Success"
         updates["last_error"] = ""
-        updates["streak"] = (
-            (prev_streak + 1)
-            if prev_date == yesterday
-            else (prev_streak if prev_date == today else max(1, prev_streak))
-        )
+        if "streak" not in updates:
+            updates["streak"] = (
+                (prev_streak + 1)
+                if prev_date == yesterday
+                else (prev_streak if prev_date == today else max(1, prev_streak))
+            )
         if prev_date != today and "total_score" not in updates:
             points = int((pdoc_ref.get().to_dict() or {}).get("points_per_checkin", 5) or 5)
-            updates["total_score"] = prev_score + points
+            updates["total_score"] = _clean_num(prev_score + points)
         if region:
             updates["region"] = region
         if tx_hash:
             updates["last_tx_hash"] = tx_hash
 
+        # Record a synced history entry once per UTC day if not already logged today
+        if prev_date != today:
+            points_delta = int((pdoc_ref.get().to_dict() or {}).get("points_per_checkin", 5) or 5)
+            pdoc_ref.collection("history").add(
+                {
+                    "profile_id": profile_id,
+                    "profile_name": profile_name or profile_id,
+                    "metamask_address": metamask_address,
+                    "region": region or acct.get("region") or "ASN",
+                    "status": "Success",
+                    "tx_hash": tx_hash or acct.get("last_tx_hash", ""),
+                    "fee_bnb": "0",
+                    "score_delta": points_delta,
+                    "error": "",
+                    "source": "4DLabs Sync",
+                    "timestamp": now_iso,
+                }
+            )
+
     acct_ref.set(updates, merge=True)
     refreshed = acct_ref.get().to_dict() or {}
+    raw_total = float(refreshed.get("total_score", 0) or 0)
     return {
         "checked_in_today": refreshed.get("last_checkin_date") == today,
-        "total_score": int(refreshed.get("total_score", 0) or 0),
+        "total_score": _clean_num(raw_total),
+        "checkin_score": refreshed.get("checkin_score"),
+        "social_score": refreshed.get("social_score"),
+        "refer_score": refreshed.get("refer_score"),
+        "website_rank": refreshed.get("website_rank"),
         "streak": int(refreshed.get("streak", 0) or 0),
     }
 
@@ -885,6 +944,11 @@ def list_all_profiles(uid: str) -> list[dict[str, Any]]:
     for doc in uref.collection("profiles").stream():
         clean = _sanitize_profile(doc.id, doc.to_dict() or {})
         clean["total_score"] = 0
+        clean["checkin_score"] = None
+        clean["social_score"] = None
+        clean["refer_score"] = None
+        clean["website_rank"] = None
+        clean["last_verified_at"] = ""
         clean["max_streak"] = 0
         clean["checked_in_today"] = False
         clean["projects"] = []
@@ -898,15 +962,35 @@ def list_all_profiles(uid: str) -> list[dict[str, Any]]:
             if adoc.id not in profiles:
                 continue
             prof = profiles[adoc.id]
-            prof["total_score"] += int(adata.get("total_score", 0) or 0)
+            raw_s = float(adata.get("total_score", 0) or 0)
+            prof["total_score"] = round(float(prof["total_score"]) + raw_s, 2)
+            if float(prof["total_score"]).is_integer():
+                prof["total_score"] = int(prof["total_score"])
+            if adata.get("checkin_score") is not None:
+                prof["checkin_score"] = round(
+                    float(prof["checkin_score"] or 0) + float(adata.get("checkin_score") or 0), 2
+                )
+            if adata.get("social_score") is not None:
+                prof["social_score"] = round(
+                    float(prof["social_score"] or 0) + float(adata.get("social_score") or 0), 2
+                )
+            if adata.get("refer_score") is not None:
+                prof["refer_score"] = round(
+                    float(prof["refer_score"] or 0) + float(adata.get("refer_score") or 0), 2
+                )
+            if adata.get("website_rank") is not None:
+                prof["website_rank"] = int(adata["website_rank"])
+            if adata.get("last_verified_at"):
+                prof["last_verified_at"] = adata["last_verified_at"]
             prof["max_streak"] = max(prof["max_streak"], int(adata.get("streak", 0) or 0))
             if adata.get("last_checkin_date") == today:
                 prof["checked_in_today"] = True
+            acct_s: int | float = int(raw_s) if raw_s.is_integer() else round(raw_s, 2)
             prof["projects"].append(
                 {
                     "slug": pdata.get("slug", pdoc.id),
                     "name": pname,
-                    "score": int(adata.get("total_score", 0) or 0),
+                    "score": acct_s,
                     "streak": int(adata.get("streak", 0) or 0),
                     "checked_in_today": adata.get("last_checkin_date") == today,
                 }
@@ -989,14 +1073,20 @@ def get_analysis_overview(uid: str) -> dict[str, Any]:
                 "profile_name": p["profile_name"],
                 "chrome_dir": p["chrome_dir"],
                 "email": p["email"],
+                "metamask_address": p["metamask_address"],
                 "total_score": p["total_score"],
+                "checkin_score": p["checkin_score"],
+                "social_score": p["social_score"],
+                "refer_score": p["refer_score"],
+                "website_rank": p["website_rank"],
+                "last_verified_at": p["last_verified_at"],
                 "max_streak": p["max_streak"],
                 "checked_in_today": p["checked_in_today"],
                 "has_private_key": p["has_private_key"],
             }
             for p in profiles
         ],
-        key=lambda x: (-x["total_score"], -x["max_streak"], x["profile_name"].lower()),
+        key=lambda x: (-float(x["total_score"]), -x["max_streak"], x["profile_name"].lower()),
     )
 
     return {

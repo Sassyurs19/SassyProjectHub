@@ -56,6 +56,7 @@ function ProjectWorkspaceInner() {
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "pending" | "done" | "missing_key">("all");
+  const [sortBy, setSortBy] = useState<"name" | "points">("name");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
   const [importOpen, setImportOpen] = useState(false);
@@ -112,11 +113,16 @@ function ProjectWorkspaceInner() {
 
   const accounts = useMemo(() => {
     const list = [...(workspace?.accounts || [])];
-    list.sort((a, b) =>
-      a.profile_name.localeCompare(b.profile_name, undefined, { numeric: true })
-    );
+    list.sort((a, b) => {
+      if (sortBy === "points") {
+        const diff = (b.total_score || 0) - (a.total_score || 0);
+        if (diff !== 0) return diff;
+        if (b.streak !== a.streak) return b.streak - a.streak;
+      }
+      return a.profile_name.localeCompare(b.profile_name, undefined, { numeric: true });
+    });
     return list;
-  }, [workspace]);
+  }, [workspace, sortBy]);
 
   const selectedAccount: AccountRow | null = useMemo(
     () => accounts.find((a) => a.id === selectedId) || null,
@@ -244,10 +250,18 @@ function ProjectWorkspaceInner() {
           } else if (ev.type === "progress") {
             setBuzzProgress({ current: ev.index || 0, total: ev.total || 0 });
           } else if (ev.type === "result") {
-            const scoreTag =
-              ev.website_score !== undefined && ev.website_score !== null
-                ? ` · 4D Score: ${ev.website_score}`
-                : "";
+            const parts: string[] = [];
+            if (ev.website_score !== undefined && ev.website_score !== null) {
+              parts.push(`4D Points: ${ev.website_score}`);
+            }
+            if (ev.checkin_score !== undefined && ev.checkin_score !== null) {
+              const socRef = (ev.social_score || 0) + (ev.refer_score || 0);
+              parts.push(`CI: ${ev.checkin_score}, Social/Ref: ${socRef}`);
+            }
+            if (ev.cumulative_rank && ev.cumulative_rank > 0) {
+              parts.push(`Rank #${ev.cumulative_rank}`);
+            }
+            const scoreTag = parts.length > 0 ? ` · ${parts.join(" · ")}` : "";
             const detail =
               ev.status === "VerifiedDone"
                 ? `DONE TODAY (${ev.reason || "4DLabs"})${scoreTag}`
@@ -329,7 +343,7 @@ function ProjectWorkspaceInner() {
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
             <button
               onClick={() => setImportOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-800/60 bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:border-zinc-800/60 hover:bg-zinc-900/80]"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-800/60 bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:border-zinc-800/60 hover:bg-zinc-900/80"
             >
               <Plus className="h-3.5 w-3.5" />
               Import / Add
@@ -352,7 +366,7 @@ function ProjectWorkspaceInner() {
               <button
                 onClick={() => runVerify(checkedIds.size > 0)}
                 disabled={buzzingAll || verifyingAll || accounts.length === 0}
-                className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-800/60 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-white transition hover:border-zinc-800/60 hover:bg-zinc-900/80] disabled:cursor-not-allowed disabled:opacity-35 sm:col-span-1"
+                className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-800/60 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-white transition hover:border-zinc-800/60 hover:bg-zinc-900/80 disabled:cursor-not-allowed disabled:opacity-35 sm:col-span-1"
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
                 {verifyingAll
@@ -532,7 +546,7 @@ function ProjectWorkspaceInner() {
                   className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                     filter === key
                       ? "bg-zinc-900 text-white"
-                      : "text-zinc-400 hover:bg-zinc-900/80] hover:text-zinc-200"
+                      : "text-zinc-400 hover:bg-zinc-900/80 hover:text-zinc-200"
                   }`}
                 >
                   {label}
@@ -540,14 +554,36 @@ function ProjectWorkspaceInner() {
               ))}
             </div>
 
-            <div className="relative w-full sm:w-64">
-              <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-500" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filter profiles, email, 0x..."
-                className="w-full rounded-lg border border-zinc-800/60 bg-black/70 py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-zinc-500 focus:border-zinc-800/60 focus:outline-none"
-              />
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+              <div className="flex shrink-0 items-center rounded-lg bg-black/70 p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setSortBy("name")}
+                  className={`rounded-md px-2 py-1 font-medium transition ${
+                    sortBy === "name" ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-300"
+                  }`}
+                >
+                  A–Z
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSortBy("points")}
+                  className={`rounded-md px-2 py-1 font-medium transition ${
+                    sortBy === "points" ? "bg-zinc-800 text-white" : "text-zinc-500 hover:text-zinc-300"
+                  }`}
+                >
+                  Leaderboard
+                </button>
+              </div>
+              <div className="relative flex-1 sm:w-56">
+                <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-500" />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Filter profiles, email, 0x..."
+                  className="w-full rounded-lg border border-zinc-800/60 bg-black/70 py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-zinc-500 focus:border-zinc-600 focus:outline-none"
+                />
+              </div>
             </div>
           </div>
 
@@ -579,12 +615,12 @@ function ProjectWorkspaceInner() {
                   <span>Tap row for vault</span>
                 </div>
 
-                <div className="sassy-scroll max-h-[460px] divide-y divide-zinc-900/80] overflow-y-auto">
+                <div className="sassy-scroll max-h-[460px] divide-y divide-zinc-900/80 overflow-y-auto">
                   {filteredAccounts.map((acct) => (
                     <div
                       key={acct.id}
                       onClick={() => setSelectedId(acct.id)}
-                      className="flex cursor-pointer items-start gap-3 px-4 py-3 active:bg-zinc-900/80]"
+                      className="flex cursor-pointer items-start gap-3 px-4 py-3 active:bg-zinc-900/80"
                     >
                       <div
                         className="pt-0.5"
@@ -613,8 +649,16 @@ function ProjectWorkspaceInner() {
                               </span>
                             )}
                           </div>
-                          <span className="shrink-0 font-[family-name:var(--font-mono)] text-xs font-semibold text-white">
-                            {acct.total_score} <span className="text-[10px] font-normal text-zinc-500">· {acct.streak}d</span>
+                          <span className="shrink-0 text-right font-[family-name:var(--font-mono)] text-xs font-semibold text-white">
+                            <span>{acct.total_score} pts</span>
+                            <span className="ml-1.5 text-[10px] font-normal text-zinc-500">
+                              {acct.streak}d
+                            </span>
+                            {acct.website_rank && acct.website_rank > 0 ? (
+                              <span className="ml-1.5 text-[10px] font-normal text-zinc-400">
+                                #{acct.website_rank}
+                              </span>
+                            ) : null}
                           </span>
                         </div>
 
@@ -702,12 +746,12 @@ function ProjectWorkspaceInner() {
                       <th className="px-4 py-2.5 text-right">Score</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-900/80]">
+                  <tbody className="divide-y divide-zinc-900/80">
                     {filteredAccounts.map((acct) => (
                       <tr
                         key={acct.id}
                         onClick={() => setSelectedId(acct.id)}
-                        className="cursor-pointer transition hover:bg-zinc-900/80]"
+                        className="cursor-pointer transition hover:bg-zinc-900/80"
                       >
                         <td
                           className="px-4 py-2.5"
@@ -799,10 +843,18 @@ function ProjectWorkspaceInner() {
                           </span>
                         </td>
                         <td className="px-4 py-2.5 text-right font-[family-name:var(--font-mono)] whitespace-nowrap">
-                          <span className="font-semibold text-white">{acct.total_score}</span>
-                          <span className="ml-1.5 text-[10px] text-zinc-500">
-                            {acct.streak}d
-                          </span>
+                          <div className="font-semibold text-white">
+                            {acct.total_score}{" "}
+                            <span className="text-[10px] font-normal text-zinc-500">pts · {acct.streak}d</span>
+                          </div>
+                          {acct.checkin_score !== null && acct.checkin_score !== undefined && (
+                            <div className="text-[10px] text-zinc-500">
+                              CI {acct.checkin_score}
+                              {acct.website_rank && acct.website_rank > 0
+                                ? ` · #${acct.website_rank}`
+                                : ""}
+                            </div>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -829,7 +881,7 @@ function ProjectWorkspaceInner() {
             </div>
             <div className="overflow-hidden rounded-xl border border-zinc-800/60 bg-[#050505]/85 backdrop-blur-sm">
               {/* Mobile Compact Activity Rows */}
-              <div className="sassy-scroll max-h-60 divide-y divide-zinc-900/80] overflow-y-auto md:hidden">
+              <div className="sassy-scroll max-h-60 divide-y divide-zinc-900/80 overflow-y-auto md:hidden">
                 {workspace.history.slice(0, 12).map((h) => (
                   <div key={h.id} className="px-4 py-3 text-xs">
                     <div className="flex items-center justify-between gap-2">
@@ -875,7 +927,7 @@ function ProjectWorkspaceInner() {
                       <th className="px-4 py-2">Tx / Note</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-900/80]">
+                  <tbody className="divide-y divide-zinc-900/80">
                     {workspace.history.slice(0, 12).map((h) => (
                       <tr key={h.id}>
                         <td className="px-4 py-2 font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">

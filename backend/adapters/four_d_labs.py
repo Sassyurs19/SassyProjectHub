@@ -154,6 +154,13 @@ def verify_via_4dlabs_website(private_key: str, expected_address: str) -> dict[s
         status_json = r_status.json()
 
         website_score: float | None = None
+        checkin_score: float | None = None
+        social_score: float | None = None
+        refer_score: float | None = None
+        cumulative_rank: int | None = None
+        consecutive_days: int | None = None
+        total_checkins_count: int | None = None
+
         try:
             r_rank = client.get(
                 f"{FOURDLABS_BASE_URL}/api/rank/me",
@@ -163,6 +170,30 @@ def verify_via_4dlabs_website(private_key: str, expected_address: str) -> dict[s
                 rank_data = r_rank.json()
                 if rank_data.get("total_score") is not None:
                     website_score = float(rank_data["total_score"])
+                if rank_data.get("checkin_score") is not None:
+                    checkin_score = float(rank_data["checkin_score"])
+                if rank_data.get("social_score") is not None:
+                    social_score = float(rank_data["social_score"])
+                if rank_data.get("refer_score") is not None:
+                    refer_score = float(rank_data["refer_score"])
+                if rank_data.get("cumulative_rank") is not None:
+                    cumulative_rank = int(rank_data["cumulative_rank"])
+        except Exception:
+            pass
+
+        try:
+            r_my_ci = client.get(
+                f"{FOURDLABS_BASE_URL}/api/task/my-checkin",
+                headers=auth_headers,
+            )
+            if r_my_ci.is_success:
+                ci_data = r_my_ci.json()
+                if ci_data.get("consecutive_days") is not None:
+                    consecutive_days = int(ci_data["consecutive_days"])
+                if ci_data.get("total_count") is not None:
+                    total_checkins_count = int(ci_data["total_count"])
+                if website_score is None and ci_data.get("checkin_points") is not None:
+                    website_score = float(ci_data["checkin_points"])
         except Exception:
             pass
 
@@ -171,6 +202,12 @@ def verify_via_4dlabs_website(private_key: str, expected_address: str) -> dict[s
         "checked_in_today": bool(status_json.get("checked_in_today", 0)),
         "last_location": status_json.get("last_checkin_location") or "",
         "website_score": website_score,
+        "checkin_score": checkin_score,
+        "social_score": social_score,
+        "refer_score": refer_score,
+        "cumulative_rank": cumulative_rank,
+        "consecutive_days": consecutive_days,
+        "total_checkins_count": total_checkins_count,
         "source": "dapp.4dlabs.space",
     }
 
@@ -308,6 +345,12 @@ def verify_checked_in_today(
         "website_error": website_err,
         "last_location": website_res.get("last_location", ""),
         "website_score": website_res.get("website_score"),
+        "checkin_score": website_res.get("checkin_score"),
+        "social_score": website_res.get("social_score"),
+        "refer_score": website_res.get("refer_score"),
+        "cumulative_rank": website_res.get("cumulative_rank"),
+        "consecutive_days": website_res.get("consecutive_days"),
+        "total_checkins_count": website_res.get("total_checkins_count"),
         "onchain_tx_hash": onchain_tx,
         "source": " + ".join(source_parts) if source_parts else "unverified",
     }

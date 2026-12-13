@@ -39,6 +39,11 @@ export interface AccountRow {
   has_private_key: boolean;
   enabled: boolean;
   total_score: number;
+  checkin_score?: number | null;
+  social_score?: number | null;
+  refer_score?: number | null;
+  website_rank?: number | null;
+  last_verified_at?: string;
   streak: number;
   last_checkin_date: string;
   last_checkin_at: string;
@@ -87,6 +92,10 @@ export interface BuzzEvent {
   total_score?: number;
   streak?: number;
   website_score?: number | null;
+  checkin_score?: number | null;
+  social_score?: number | null;
+  refer_score?: number | null;
+  cumulative_rank?: number | null;
   error?: string;
   reason?: string;
   success?: number;
@@ -258,7 +267,13 @@ export interface AnalysisOverview {
     profile_name: string;
     chrome_dir: string;
     email: string;
+    metamask_address?: string;
     total_score: number;
+    checkin_score?: number | null;
+    social_score?: number | null;
+    refer_score?: number | null;
+    website_rank?: number | null;
+    last_verified_at?: string;
     max_streak: number;
     checked_in_today: boolean;
     has_private_key: boolean;

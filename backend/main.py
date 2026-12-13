@@ -420,6 +420,13 @@ def _execute_verify_sequence(
             region=ver.get("last_location") or "",
             tx_hash=ver.get("onchain_tx_hash") or "",
             website_score=ver.get("website_score"),
+            checkin_score=ver.get("checkin_score"),
+            social_score=ver.get("social_score"),
+            refer_score=ver.get("refer_score"),
+            cumulative_rank=ver.get("cumulative_rank"),
+            consecutive_days=ver.get("consecutive_days"),
+            profile_name=pname,
+            metamask_address=mm_addr,
         )
 
         if ver.get("checked_in_today"):
@@ -432,6 +439,10 @@ def _execute_verify_sequence(
                 "region": ver.get("last_location") or project.get("default_region", "ASN"),
                 "tx_hash": ver.get("onchain_tx_hash") or "",
                 "website_score": ver.get("website_score"),
+                "checkin_score": ver.get("checkin_score"),
+                "social_score": ver.get("social_score"),
+                "refer_score": ver.get("refer_score"),
+                "cumulative_rank": ver.get("cumulative_rank"),
                 "reason": f"Completed today ({ver.get('source', 'dapp.4dlabs.space')})",
             }
         else:
@@ -442,6 +453,10 @@ def _execute_verify_sequence(
                 "profile_name": pname,
                 "status": "VerifiedPending",
                 "website_score": ver.get("website_score"),
+                "checkin_score": ver.get("checkin_score"),
+                "social_score": ver.get("social_score"),
+                "refer_score": ver.get("refer_score"),
+                "cumulative_rank": ver.get("cumulative_rank"),
                 "reason": "Not checked in today on dapp.4dlabs.space — ready for Buzz",
             }
 
@@ -596,6 +611,13 @@ def _execute_buzz_sequence(
                         region=ver.get("last_location") or default_region,
                         tx_hash=ver.get("onchain_tx_hash") or "",
                         website_score=ver.get("website_score"),
+                        checkin_score=ver.get("checkin_score"),
+                        social_score=ver.get("social_score"),
+                        refer_score=ver.get("refer_score"),
+                        cumulative_rank=ver.get("cumulative_rank"),
+                        consecutive_days=ver.get("consecutive_days"),
+                        profile_name=pname,
+                        metamask_address=mm_addr,
                     )
                     del pk
                     skipped_count += 1

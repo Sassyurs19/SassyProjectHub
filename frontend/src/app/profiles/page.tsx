@@ -165,7 +165,7 @@ export default function ProfilesPage() {
                   key={prof.id}
                   type="button"
                   onClick={() => setSelectedId(prof.id)}
-                  className="block w-full rounded-2xl border border-zinc-800/60 bg-[#050505] p-4 text-left transition active:bg-zinc-900/80]"
+                  className="block w-full rounded-2xl border border-zinc-800/60 bg-[#050505] p-4 text-left transition active:bg-zinc-900/80"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -234,7 +234,7 @@ export default function ProfilesPage() {
                       <tr
                         key={prof.id}
                         onClick={() => setSelectedId(prof.id)}
-                        className="cursor-pointer transition hover:bg-zinc-900/80]"
+                        className="cursor-pointer transition hover:bg-zinc-900/80"
                       >
                         <td className="px-4 py-3">
                           <div className="font-semibold text-white">{prof.profile_name}</div>

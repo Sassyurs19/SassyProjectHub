@@ -85,7 +85,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
                       className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                         active
                           ? "bg-white/[0.12] text-white ring-1 ring-zinc-800"
-                          : "text-zinc-400 hover:bg-zinc-900/80] hover:text-white"
+                          : "text-zinc-400 hover:bg-zinc-900/80 hover:text-white"
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5" />
@@ -114,7 +114,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
                   className={`flex items-center gap-2 rounded-full border py-1 pl-1.5 pr-2.5 transition ${
                     menuOpen
                       ? "border-zinc-800/60 bg-white/[0.1]"
-                      : "border-zinc-800/60 bg-white/[0.04] hover:border-zinc-800/60 hover:bg-zinc-900/80]"
+                      : "border-zinc-800/60 bg-white/[0.04] hover:border-zinc-800/60 hover:bg-zinc-900/80"
                   }`}
                 >
                   {user.picture ? (
@@ -163,7 +163,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
                       className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition ${
                         pathname === "/account"
                           ? "bg-white/12 text-white"
-                          : "text-zinc-200 hover:bg-zinc-900/80] hover:text-white"
+                          : "text-zinc-200 hover:bg-zinc-900/80 hover:text-white"
                       }`}
                     >
                       <UserCircle2 className="h-4 w-4 text-zinc-400" />
