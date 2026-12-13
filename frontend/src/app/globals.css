@@ -82,10 +82,22 @@ body {
 @keyframes float-logo {
   0%,
   100% {
-    transform: translateY(0px) scale(1);
+    transform: translateY(0px) rotate(-2deg) scale(1);
   }
   50% {
-    transform: translateY(-5px) scale(1.03);
+    transform: translateY(-12px) rotate(2deg) scale(1.05);
+  }
+}
+
+@keyframes shadow-pulse {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scaleX(0.76);
+    opacity: 0.14;
   }
 }
 
@@ -137,7 +149,11 @@ body {
 }
 
 .animate-float-logo {
-  animation: float-logo 2.6s ease-in-out infinite;
+  animation: float-logo 2.2s ease-in-out infinite;
+}
+
+.animate-shadow-pulse {
+  animation: shadow-pulse 2.2s ease-in-out infinite;
 }
 
 .animate-spin-slow {

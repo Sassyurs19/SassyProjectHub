@@ -129,11 +129,13 @@ export default function HistoryPage() {
     <div className="min-h-screen">
       <Navbar user={user} />
 
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <main className="mx-auto max-w-7xl px-4 pt-6 pb-24 sm:px-6 md:py-8">
+        <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-white">Check-In History</h1>
-            <p className="text-sm text-zinc-400">
+            <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
+              Check-In History
+            </h1>
+            <p className="text-xs text-zinc-400 sm:text-sm">
               Complete audit ledger of every Buzz execution across all projects.
             </p>
           </div>
@@ -141,7 +143,7 @@ export default function HistoryPage() {
           <button
             onClick={exportCsv}
             disabled={filtered.length === 0}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-zinc-950 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/10 disabled:opacity-40"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-zinc-950 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/10 disabled:opacity-40 sm:w-auto"
           >
             <Download className="h-4 w-4" />
             Export CSV ({filtered.length})
@@ -149,7 +151,7 @@ export default function HistoryPage() {
         </div>
 
         {/* Filters */}
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="flex flex-wrap items-center gap-2">
             {(["all", "Success", "Failed"] as const).map((s) => (
               <button
@@ -168,7 +170,7 @@ export default function HistoryPage() {
             <select
               value={projectFilter}
               onChange={(e) => setProjectFilter(e.target.value)}
-              className="rounded-lg border border-white/15 bg-black px-3 py-1.5 text-xs text-white focus:border-white focus:outline-none"
+              className="ml-auto rounded-lg border border-white/15 bg-black px-3 py-1.5 text-xs text-white focus:border-white focus:outline-none sm:ml-0"
             >
               <option value="all">All Projects</option>
               {projects.map((p) => (
@@ -179,7 +181,7 @@ export default function HistoryPage() {
             </select>
           </div>
 
-          <div className="relative w-full sm:w-72">
+          <div className="relative w-full md:w-72">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-zinc-500" />
             <input
               value={search}
@@ -201,74 +203,144 @@ export default function HistoryPage() {
             No check-in history matches your filters yet.
           </div>
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#050505]">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-white/10 bg-zinc-950 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-400">
-                  <tr>
-                    <th className="px-4 py-3">Timestamp (UTC)</th>
-                    <th className="px-4 py-3">Project</th>
-                    <th className="px-4 py-3">Profile</th>
-                    <th className="px-4 py-3">Region</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Fee (BNB)</th>
-                    <th className="px-4 py-3">Score</th>
-                    <th className="px-4 py-3">Transaction / Error</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/10">
-                  {filtered.map((item) => (
-                    <tr key={`${item.project_slug}-${item.id}`} className="hover:bg-white/[0.03]">
-                      <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
-                        {item.timestamp.replace("T", " ").slice(0, 19)}
-                      </td>
-                      <td className="px-4 py-3 text-zinc-200">{item.project_name}</td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-white">{item.profile_name}</div>
-                        <div className="font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
-                          {shortAddr(item.metamask_address)}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-zinc-300">
-                        {item.region}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold ${
-                            item.status === "Success"
-                              ? "bg-emerald-500/20 text-emerald-300"
-                              : "bg-rose-500/20 text-rose-300"
-                          }`}
-                        >
-                          {item.status.toUpperCase()}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
-                        {item.fee_bnb || "0"}
-                      </td>
-                      <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-white">
-                        {item.score_delta ? `+${item.score_delta}` : "0"}
-                      </td>
-                      <td className="px-4 py-3">
-                        {item.tx_hash ? (
-                          <a
-                            href={`https://bscscan.com/tx/${item.tx_hash}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 font-[family-name:var(--font-mono)] text-[11px] text-zinc-300 underline decoration-white/30 hover:text-white"
-                          >
-                            {shortAddr(item.tx_hash)} <ExternalLink className="h-3 w-3" />
-                          </a>
-                        ) : (
-                          <span className="text-rose-300">{item.error || "-"}</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <>
+            {/* Mobile Clean Ledger Cards */}
+            <div className="space-y-2.5 md:hidden">
+              {filtered.map((item) => (
+                <div
+                  key={`${item.project_slug}-${item.id}`}
+                  className="rounded-2xl border border-white/12 bg-[#050505]/90 p-4 backdrop-blur-sm"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-white">
+                        {item.profile_name}
+                      </div>
+                      <div className="mt-0.5 font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">
+                        {shortAddr(item.metamask_address)}
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold ${
+                          item.status === "Success"
+                            ? "bg-emerald-500/20 text-emerald-300"
+                            : "bg-rose-500/20 text-rose-300"
+                        }`}
+                      >
+                        {item.status.toUpperCase()}
+                      </span>
+                      <span className="font-[family-name:var(--font-mono)] text-[11px] font-semibold text-white">
+                        {item.score_delta ? `+${item.score_delta} pts` : "0 pts"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/[0.08] pt-2.5 font-[family-name:var(--font-mono)] text-[10px] text-zinc-400">
+                    <span className="text-zinc-200">{item.project_name}</span>
+                    <span>·</span>
+                    <span>{item.region}</span>
+                    <span>·</span>
+                    <span>{item.timestamp.replace("T", " ").slice(0, 16)} UTC</span>
+                    {item.fee_bnb && item.fee_bnb !== "0" && (
+                      <>
+                        <span>·</span>
+                        <span>{item.fee_bnb} BNB</span>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="mt-2.5 text-xs">
+                    {item.tx_hash ? (
+                      <a
+                        href={`https://bscscan.com/tx/${item.tx_hash}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-black px-2.5 py-1.5 font-[family-name:var(--font-mono)] text-[11px] text-zinc-200 hover:border-white/35 hover:text-white"
+                      >
+                        BscScan: {shortAddr(item.tx_hash)} <ExternalLink className="h-3 w-3" />
+                      </a>
+                    ) : item.error ? (
+                      <div className="rounded-lg border border-rose-500/25 bg-rose-500/5 px-2.5 py-1.5 text-[11px] text-rose-300 break-words">
+                        {item.error}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
             </div>
-          </div>
+
+            {/* Desktop Table */}
+            <div className="hidden overflow-hidden rounded-2xl border border-white/15 bg-[#050505] md:block">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-white/10 bg-zinc-950 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-400">
+                    <tr>
+                      <th className="px-4 py-3">Timestamp (UTC)</th>
+                      <th className="px-4 py-3">Project</th>
+                      <th className="px-4 py-3">Profile</th>
+                      <th className="px-4 py-3">Region</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">Fee (BNB)</th>
+                      <th className="px-4 py-3">Score</th>
+                      <th className="px-4 py-3">Transaction / Error</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/10">
+                    {filtered.map((item) => (
+                      <tr key={`${item.project_slug}-${item.id}`} className="hover:bg-white/[0.03]">
+                        <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
+                          {item.timestamp.replace("T", " ").slice(0, 19)}
+                        </td>
+                        <td className="px-4 py-3 text-zinc-200">{item.project_name}</td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium text-white">{item.profile_name}</div>
+                          <div className="font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
+                            {shortAddr(item.metamask_address)}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-zinc-300">
+                          {item.region}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold ${
+                              item.status === "Success"
+                                ? "bg-emerald-500/20 text-emerald-300"
+                                : "bg-rose-500/20 text-rose-300"
+                            }`}
+                          >
+                            {item.status.toUpperCase()}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
+                          {item.fee_bnb || "0"}
+                        </td>
+                        <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-white">
+                          {item.score_delta ? `+${item.score_delta}` : "0"}
+                        </td>
+                        <td className="px-4 py-3">
+                          {item.tx_hash ? (
+                            <a
+                              href={`https://bscscan.com/tx/${item.tx_hash}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 font-[family-name:var(--font-mono)] text-[11px] text-zinc-300 underline decoration-white/30 hover:text-white"
+                            >
+                              {shortAddr(item.tx_hash)} <ExternalLink className="h-3 w-3" />
+                            </a>
+                          ) : (
+                            <span className="text-rose-300">{item.error || "-"}</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
         )}
       </main>
     </div>

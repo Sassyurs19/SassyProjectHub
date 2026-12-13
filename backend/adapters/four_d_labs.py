@@ -1,16 +1,22 @@
-"""4DLabs BSC Mainnet daily check-in adapter."""
+"""4DLabs BSC Mainnet & dapp.4dlabs.space daily check-in adapter."""
 
+from datetime import datetime, timezone
 import time
+from typing import Any
 
 from eth_account import Account
+from eth_account.messages import encode_defunct
+import httpx
 from web3 import Web3
 from web3.exceptions import ContractLogicError
+from web3.middleware import ExtraDataToPOAMiddleware
 
 from adapters.base import BuzzOutcome
 from config import get_settings
 
 CHAIN_ID = 56
 CONTRACT_ADDRESS = Web3.to_checksum_address("0x654612a216517bdbbA8356Ff9462944AC5165fDc")
+CHECKIN_EVENT_TOPIC0 = "0x1a7911c2ec7ba5690ebeb30ff17ce88e238bf50470f0ad819aead3f03d6735f3"
 ABI = [
     {
         "inputs": [{"internalType": "string", "name": "_location", "type": "string"}],
@@ -25,12 +31,19 @@ MAX_RETRIES = 3
 RETRY_DELAY_SECONDS = 2
 TX_RECEIPT_TIMEOUT = 180
 
+PRIVY_APP_ID = "cmrw7x5ja02n20bifmgb02yw0"
+PRIVY_SIWE_INIT_URL = "https://auth.privy.io/api/v1/siwe/init"
+PRIVY_SIWE_AUTH_URL = "https://auth.privy.io/api/v1/siwe/authenticate"
+FOURDLABS_BASE_URL = "https://dapp.4dlabs.space"
+PUBLICNODE_BSC_RPC = "https://bsc-rpc.publicnode.com"
+
 
 def _connect_bsc() -> Web3:
     last_error = "No BSC RPC endpoints reachable."
-    for rpc_url in get_settings().bsc_rpc_urls:
+    for rpc_url in [*get_settings().bsc_rpc_urls, PUBLICNODE_BSC_RPC]:
         try:
             w3 = Web3(Web3.HTTPProvider(rpc_url, request_kwargs={"timeout": 30}))
+            w3.middleware_onion.inject(ExtraDataToPOAMiddleware, layer=0)
             if w3.is_connected() and w3.eth.chain_id == CHAIN_ID:
                 return w3
         except Exception as exc:
@@ -54,10 +67,264 @@ def _is_non_retryable(exc: Exception) -> bool:
     )
 
 
+def _privy_login_for_4dlabs(private_key: str, address: str) -> str:
+    """Sign Privy EIP-4361 SIWE message with private key and return Privy token."""
+    privy_headers = {
+        "privy-app-id": PRIVY_APP_ID,
+        "Origin": FOURDLABS_BASE_URL,
+        "Referer": f"{FOURDLABS_BASE_URL}/",
+        "Accept": "application/json",
+    }
+    with httpx.Client(timeout=20) as client:
+        r_init = client.post(
+            PRIVY_SIWE_INIT_URL,
+            headers=privy_headers,
+            json={"address": address},
+        )
+        r_init.raise_for_status()
+        nonce = r_init.json()["nonce"]
+
+        issued_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        siwe_message = (
+            f"dapp.4dlabs.space wants you to sign in with your Ethereum account:\n"
+            f"{address}\n\n"
+            f"By signing, you are proving you own this wallet and logging in. "
+            f"This does not initiate a transaction or cost any fees.\n\n"
+            f"URI: {FOURDLABS_BASE_URL}\n"
+            f"Version: 1\n"
+            f"Chain ID: {CHAIN_ID}\n"
+            f"Nonce: {nonce}\n"
+            f"Issued At: {issued_at}\n"
+            f"Resources:\n"
+            f"- https://privy.io"
+        )
+        sig_hex = Account.sign_message(
+            encode_defunct(text=siwe_message), private_key
+        ).signature.hex()
+        if not sig_hex.startswith("0x"):
+            sig_hex = f"0x{sig_hex}"
+
+        r_auth = client.post(
+            PRIVY_SIWE_AUTH_URL,
+            headers=privy_headers,
+            json={
+                "message": siwe_message,
+                "signature": sig_hex,
+                "chainId": f"eip155:{CHAIN_ID}",
+                "walletClientType": "metamask",
+                "connectorType": "injected",
+                "mode": "login-or-sign-up",
+            },
+        )
+        r_auth.raise_for_status()
+        token = r_auth.json().get("token") or r_auth.json().get("privy_access_token")
+        if not token:
+            raise RuntimeError("Privy authentication did not return a user token.")
+
+        r_4d = client.post(
+            f"{FOURDLABS_BASE_URL}/api/auth/privy-auth",
+            headers={"Accept": "application/json", "Content-Type": "application/json"},
+            json={"privy_user_token": token},
+        )
+        r_4d.raise_for_status()
+        return token
+
+
+def verify_via_4dlabs_website(private_key: str, expected_address: str) -> dict[str, Any]:
+    """Verify via dapp.4dlabs.space (MetaMask SIWE) if wallet checked in today."""
+    if not private_key or not expected_address or not Web3.is_address(expected_address):
+        raise ValueError("Both MetaMask public address and private key are required.")
+
+    checksum_expected = Web3.to_checksum_address(expected_address)
+    account = Account.from_key(private_key)
+    if account.address.lower() != checksum_expected.lower():
+        raise ValueError("Stored private key does not match submitted MetaMask public address.")
+
+    token = _privy_login_for_4dlabs(private_key, account.address)
+    auth_headers = {
+        "Accept": "application/json",
+        "Authorization": f"Bearer {token}",
+    }
+    with httpx.Client(timeout=20) as client:
+        r_status = client.get(
+            f"{FOURDLABS_BASE_URL}/api/task/my-checkin-status",
+            headers=auth_headers,
+        )
+        r_status.raise_for_status()
+        status_json = r_status.json()
+
+        website_score: float | None = None
+        try:
+            r_rank = client.get(
+                f"{FOURDLABS_BASE_URL}/api/rank/me",
+                headers=auth_headers,
+            )
+            if r_rank.is_success:
+                rank_data = r_rank.json()
+                if rank_data.get("total_score") is not None:
+                    website_score = float(rank_data["total_score"])
+        except Exception:
+            pass
+
+    return {
+        "verified": True,
+        "checked_in_today": bool(status_json.get("checked_in_today", 0)),
+        "last_location": status_json.get("last_checkin_location") or "",
+        "website_score": website_score,
+        "source": "dapp.4dlabs.space",
+    }
+
+
+def _find_utc_midnight_block(w3: Web3) -> tuple[int, int]:
+    """Locate the first BSC block on or after 00:00:00 UTC today."""
+    latest = w3.eth.block_number
+    b_latest = w3.eth.get_block(latest)
+    b_prev = w3.eth.get_block(max(0, latest - 10000))
+    dt = max(1, b_latest.timestamp - b_prev.timestamp)
+    blk_time = dt / max(1, latest - b_prev.number)
+
+    utc_midnight = int(
+        datetime.now(timezone.utc)
+        .replace(hour=0, minute=0, second=0, microsecond=0)
+        .timestamp()
+    )
+    est_start = max(0, latest - int((b_latest.timestamp - utc_midnight) / max(0.2, blk_time)) - 1000)
+    lo = max(0, est_start - 12000)
+    hi = latest
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if w3.eth.get_block(mid).timestamp < utc_midnight:
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo, latest
+
+
+def find_today_onchain_checkins(addresses: list[str] | None = None) -> dict[str, str]:
+    """Scan BSC Mainnet CheckIn events since 00:00 UTC today -> {lowercase_addr: tx_hash}."""
+    target_set = {
+        a.strip().lower() for a in (addresses or []) if a and Web3.is_address(a.strip())
+    }
+    w3 = Web3(Web3.HTTPProvider(PUBLICNODE_BSC_RPC, request_kwargs={"timeout": 20}))
+    w3.middleware_onion.inject(ExtraDataToPOAMiddleware, layer=0)
+
+    midnight_block, latest = _find_utc_midnight_block(w3)
+    batch: list[dict[str, Any]] = []
+    req_id = 1
+    for frm in range(midnight_block, latest + 1, 9500):
+        to = min(latest, frm + 9499)
+        batch.append(
+            {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "method": "eth_getLogs",
+                "params": [
+                    {
+                        "address": CONTRACT_ADDRESS,
+                        "fromBlock": hex(frm),
+                        "toBlock": hex(to),
+                        "topics": [CHECKIN_EVENT_TOPIC0],
+                    }
+                ],
+            }
+        )
+        req_id += 1
+
+    if not batch:
+        return {}
+
+    resp = httpx.post(PUBLICNODE_BSC_RPC, json=batch, timeout=25)
+    resp.raise_for_status()
+    payload = resp.json()
+    if isinstance(payload, dict):
+        payload = [payload]
+
+    found: dict[str, str] = {}
+    for item in payload:
+        for log in item.get("result") or []:
+            topics = log.get("topics") or []
+            if len(topics) < 2:
+                continue
+            sender = ("0x" + topics[1][-40:]).lower()
+            if not target_set or sender in target_set:
+                found[sender] = log.get("transactionHash", "")
+    return found
+
+
+def verify_checked_in_today(
+    private_key: str,
+    expected_address: str,
+    onchain_today: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """
+    Verify through 4DLabs website (MetaMask SIWE) AND BSC Mainnet today's CheckIn logs
+    whether a wallet has already completed check-in today.
+    """
+    if not private_key or not expected_address or not Web3.is_address(expected_address):
+        raise ValueError("Both MetaMask public address and private key must be submitted.")
+
+    checksum_expected = Web3.to_checksum_address(expected_address)
+    account = Account.from_key(private_key)
+    if account.address.lower() != checksum_expected.lower():
+        raise ValueError("Stored private key does not match submitted MetaMask public address.")
+
+    website_res: dict[str, Any] = {
+        "verified": False,
+        "checked_in_today": False,
+        "last_location": "",
+        "website_score": None,
+        "source": "",
+    }
+    website_err = ""
+    try:
+        website_res = verify_via_4dlabs_website(private_key, checksum_expected)
+    except Exception as exc:
+        website_err = str(exc)
+
+    onchain_tx = ""
+    if onchain_today is not None:
+        onchain_tx = onchain_today.get(checksum_expected.lower(), "")
+    elif not website_res["checked_in_today"]:
+        try:
+            scanned = find_today_onchain_checkins([checksum_expected])
+            onchain_tx = scanned.get(checksum_expected.lower(), "")
+        except Exception:
+            pass
+
+    already_done = bool(website_res["checked_in_today"] or onchain_tx)
+    source_parts = []
+    if website_res["checked_in_today"]:
+        source_parts.append("dapp.4dlabs.space")
+    elif website_res["verified"]:
+        source_parts.append("dapp.4dlabs.space (pending)")
+    if onchain_tx:
+        source_parts.append("BSC Mainnet")
+
+    return {
+        "address": checksum_expected,
+        "checked_in_today": already_done,
+        "website_checked_in": bool(website_res["checked_in_today"]),
+        "website_verified": bool(website_res["verified"]),
+        "website_error": website_err,
+        "last_location": website_res.get("last_location", ""),
+        "website_score": website_res.get("website_score"),
+        "onchain_tx_hash": onchain_tx,
+        "source": " + ".join(source_parts) if source_parts else "unverified",
+    }
+
+
 class FourDLabsAdapter:
     """Executes checkIn(region) on 4DLabs BSC contract 0x654612...fDc."""
 
     slug = "4dlabs"
+
+    def verify_checked_in_today(
+        self,
+        private_key: str,
+        expected_address: str,
+        onchain_today: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        return verify_checked_in_today(private_key, expected_address, onchain_today)
 
     def perform_buzz(
         self,
@@ -67,8 +334,18 @@ class FourDLabsAdapter:
         points_per_checkin: int = 5,
     ) -> BuzzOutcome:
         chosen_region = region.upper() if region and region.upper() in VALID_REGIONS else "ASN"
+        if not expected_address or not Web3.is_address(expected_address):
+            return BuzzOutcome(
+                status="Failed",
+                region=chosen_region,
+                tx_hash="",
+                fee_bnb="0",
+                score_delta=0,
+                error="MetaMask public address is required before Buzz.",
+            )
+
         account = Account.from_key(private_key)
-        if expected_address and account.address.lower() != expected_address.lower():
+        if account.address.lower() != expected_address.lower():
             return BuzzOutcome(
                 status="Failed",
                 region=chosen_region,
@@ -114,6 +391,16 @@ class FourDLabsAdapter:
                 fee_bnb = f"{(receipt.gasUsed * effective_price) / 1e18:.8f}"
 
                 if receipt.status == 1:
+                    # Best-effort post-check-in ping so 4DLabs dapp indexes the tx promptly.
+                    for _ in range(2):
+                        try:
+                            time.sleep(1.5)
+                            res = verify_via_4dlabs_website(private_key, account.address)
+                            if res.get("checked_in_today"):
+                                break
+                        except Exception:
+                            break
+
                     return BuzzOutcome(
                         status="Success",
                         region=chosen_region,

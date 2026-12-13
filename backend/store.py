@@ -447,8 +447,6 @@ def import_profiles_csv(
                         settings.master_encryption_key, uid, canonical_pk
                     )
                     merged_profile["has_private_key"] = True
-                    if not raw_mm:
-                        merged_profile["metamask_address"] = derived_addr
                     keys_saved += 1
                 except ValueError as exc:
                     key_errors.append(f"{profile_name}: {exc}")
@@ -552,8 +550,6 @@ def import_profiles_csv(
                 "has_private_key": True,
                 "updated_at": _utc_iso(),
             }
-            if not existing_addr:
-                updates["metamask_address"] = derived_addr
             ref.set(updates, merge=True)
             keys_saved += 1
             updated += 1
@@ -596,11 +592,9 @@ def update_profile_details(uid: str, profile_id: str, payload: dict[str, Any]) -
 
     raw_pk = (payload.get("private_key") or "").strip()
     if raw_pk:
-        canonical_pk, derived_addr = normalize_evm_private_key(
+        canonical_pk, _derived_addr = normalize_evm_private_key(
             raw_pk, expected_address=target_mm or None
         )
-        if not target_mm:
-            updates["metamask_address"] = derived_addr
         settings = get_settings()
         updates["encrypted_private_key"] = encrypt_secret(
             settings.master_encryption_key, uid, canonical_pk
@@ -734,6 +728,57 @@ def record_buzz_result(
     }
 
 
+def sync_verified_checkin(
+    uid: str,
+    slug: str,
+    profile_id: str,
+    checked_in_today: bool,
+    region: str = "",
+    tx_hash: str = "",
+    website_score: float | None = None,
+) -> dict[str, Any]:
+    """Sync live 4DLabs website / on-chain verification status into Firestore."""
+    db = get_firestore_client()
+    pdoc_ref = _user_ref(db, uid).collection("projects").document(slug)
+    acct_ref = pdoc_ref.collection("accounts").document(profile_id)
+    acct = acct_ref.get().to_dict() or {}
+
+    today = _today_utc_str()
+    yesterday = (_utc_now() - timedelta(days=1)).strftime("%Y-%m-%d")
+    prev_score = int(acct.get("total_score", 0) or 0)
+    prev_streak = int(acct.get("streak", 0) or 0)
+    prev_date = acct.get("last_checkin_date", "")
+
+    updates: dict[str, Any] = {"profile_id": profile_id, "enabled": True}
+    if website_score is not None:
+        updates["total_score"] = max(prev_score, int(round(website_score)))
+    if checked_in_today:
+        updates["last_checkin_date"] = today
+        updates["last_checkin_at"] = acct.get("last_checkin_at") or _utc_iso()
+        updates["last_status"] = "Success"
+        updates["last_error"] = ""
+        updates["streak"] = (
+            (prev_streak + 1)
+            if prev_date == yesterday
+            else (prev_streak if prev_date == today else max(1, prev_streak))
+        )
+        if prev_date != today and "total_score" not in updates:
+            points = int((pdoc_ref.get().to_dict() or {}).get("points_per_checkin", 5) or 5)
+            updates["total_score"] = prev_score + points
+        if region:
+            updates["region"] = region
+        if tx_hash:
+            updates["last_tx_hash"] = tx_hash
+
+    acct_ref.set(updates, merge=True)
+    refreshed = acct_ref.get().to_dict() or {}
+    return {
+        "checked_in_today": refreshed.get("last_checkin_date") == today,
+        "total_score": int(refreshed.get("total_score", 0) or 0),
+        "streak": int(refreshed.get("streak", 0) or 0),
+    }
+
+
 def create_manual_profile(
     uid: str,
     payload: dict[str, Any],
@@ -761,11 +806,9 @@ def create_manual_profile(
     enc_pk = existing.get("encrypted_private_key")
     has_key = bool(existing.get("has_private_key", False))
     if raw_pk:
-        canonical_pk, derived_addr = normalize_evm_private_key(
+        canonical_pk, _derived_addr = normalize_evm_private_key(
             raw_pk, expected_address=raw_mm or None
         )
-        if not raw_mm:
-            raw_mm = derived_addr
         settings = get_settings()
         enc_pk = encrypt_secret(settings.master_encryption_key, uid, canonical_pk)
         has_key = True

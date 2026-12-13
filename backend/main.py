@@ -7,9 +7,12 @@ from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, 
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 import httpx
+from eth_account import Account
 from pydantic import BaseModel, Field
+from web3 import Web3
 
 from adapters import get_adapter
+from adapters.four_d_labs import find_today_onchain_checkins
 from auth import AuthUser, require_allowed_user
 from config import get_settings
 from store import (
@@ -26,6 +29,7 @@ from store import (
     list_global_history,
     list_projects,
     record_buzz_result,
+    sync_verified_checkin,
     touch_user_and_seed_defaults,
     update_profile_details,
 )
@@ -285,6 +289,172 @@ def api_delete_profile_key(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+def _select_target_accounts(
+    workspace: dict[str, Any],
+    slug: str,
+    target_profile_id: str | None,
+    target_profile_ids: list[str] | None,
+) -> list[dict[str, Any]]:
+    accounts = workspace["accounts"]
+    if target_profile_id:
+        accounts = [a for a in accounts if a["id"] == target_profile_id]
+        if not accounts:
+            raise KeyError(f"Profile '{target_profile_id}' is not enrolled in '{slug}'.")
+        return accounts
+    if target_profile_ids:
+        wanted = set(target_profile_ids)
+        accounts = [a for a in accounts if a["id"] in wanted]
+        if not accounts:
+            raise KeyError("None of the selected profiles are enrolled in this project.")
+        return accounts
+    return [a for a in accounts if a.get("enabled", True)]
+
+
+def _execute_verify_sequence(
+    uid: str,
+    slug: str,
+    target_profile_id: str | None,
+    target_profile_ids: list[str] | None,
+):
+    """Verify via 4DLabs website (MetaMask SIWE) + BSC logs whether wallets checked in today."""
+    workspace = get_project_workspace(uid, slug)
+    project = workspace["project"]
+    accounts = _select_target_accounts(workspace, slug, target_profile_id, target_profile_ids)
+    adapter = get_adapter(project.get("adapter", ""))
+
+    total = len(accounts)
+    yield {"type": "start", "total": total, "project": project["name"], "mode": "verify"}
+
+    onchain_today: dict[str, str] | None = None
+    if adapter is not None and project.get("adapter") == "4dlabs":
+        addrs = [a.get("metamask_address", "") for a in accounts if a.get("metamask_address")]
+        if addrs:
+            try:
+                onchain_today = find_today_onchain_checkins(addrs)
+            except Exception:
+                onchain_today = None
+
+    done_count = 0
+    pending_count = 0
+    unready_count = 0
+
+    for idx, acct in enumerate(accounts, start=1):
+        pid = acct["id"]
+        pname = acct["profile_name"]
+        mm_addr = (acct.get("metamask_address") or "").strip()
+
+        yield {
+            "type": "progress",
+            "index": idx,
+            "total": total,
+            "profile_id": pid,
+            "profile_name": pname,
+        }
+
+        if not mm_addr or not Web3.is_address(mm_addr) or not acct.get("has_private_key"):
+            unready_count += 1
+            yield {
+                "type": "result",
+                "profile_id": pid,
+                "profile_name": pname,
+                "status": "Skipped",
+                "reason": "Requires both MetaMask public address and private key",
+            }
+            continue
+
+        try:
+            _pdata, pk = get_decrypted_key_for_buzz(uid, pid)
+        except Exception as exc:
+            unready_count += 1
+            yield {
+                "type": "result",
+                "profile_id": pid,
+                "profile_name": pname,
+                "status": "Failed",
+                "error": f"Failed to decrypt key: {exc}",
+            }
+            continue
+
+        if not pk:
+            unready_count += 1
+            yield {
+                "type": "result",
+                "profile_id": pid,
+                "profile_name": pname,
+                "status": "Skipped",
+                "reason": "Requires both MetaMask public address and private key",
+            }
+            continue
+
+        if adapter is None or not hasattr(adapter, "verify_checked_in_today"):
+            unready_count += 1
+            yield {
+                "type": "result",
+                "profile_id": pid,
+                "profile_name": pname,
+                "status": "Skipped",
+                "reason": f"Live website verification not supported for '{project.get('adapter')}'",
+            }
+            continue
+
+        try:
+            ver = adapter.verify_checked_in_today(pk, mm_addr, onchain_today=onchain_today)
+        except Exception as exc:
+            del pk
+            unready_count += 1
+            yield {
+                "type": "result",
+                "profile_id": pid,
+                "profile_name": pname,
+                "status": "Failed",
+                "error": str(exc),
+            }
+            continue
+        del pk
+
+        sync_verified_checkin(
+            uid,
+            slug,
+            pid,
+            checked_in_today=bool(ver.get("checked_in_today")),
+            region=ver.get("last_location") or "",
+            tx_hash=ver.get("onchain_tx_hash") or "",
+            website_score=ver.get("website_score"),
+        )
+
+        if ver.get("checked_in_today"):
+            done_count += 1
+            yield {
+                "type": "result",
+                "profile_id": pid,
+                "profile_name": pname,
+                "status": "VerifiedDone",
+                "region": ver.get("last_location") or project.get("default_region", "ASN"),
+                "tx_hash": ver.get("onchain_tx_hash") or "",
+                "website_score": ver.get("website_score"),
+                "reason": f"Completed today ({ver.get('source', 'dapp.4dlabs.space')})",
+            }
+        else:
+            pending_count += 1
+            yield {
+                "type": "result",
+                "profile_id": pid,
+                "profile_name": pname,
+                "status": "VerifiedPending",
+                "website_score": ver.get("website_score"),
+                "reason": "Not checked in today on dapp.4dlabs.space — ready for Buzz",
+            }
+
+    yield {
+        "type": "done",
+        "mode": "verify",
+        "total": total,
+        "done_today": done_count,
+        "pending_today": pending_count,
+        "unready": unready_count,
+    }
+
+
 def _execute_buzz_sequence(
     uid: str,
     slug: str,
@@ -292,29 +462,26 @@ def _execute_buzz_sequence(
     target_profile_ids: list[str] | None,
     override_region: str | None,
 ):
-    """Yield live progress events while executing non-duplicate check-ins."""
+    """Yield live progress events while verifying both keys/addresses and avoiding duplicates."""
     workspace = get_project_workspace(uid, slug)
     project = workspace["project"]
-    accounts = workspace["accounts"]
-
-    if target_profile_id:
-        accounts = [a for a in accounts if a["id"] == target_profile_id]
-        if not accounts:
-            raise KeyError(f"Profile '{target_profile_id}' is not enrolled in '{slug}'.")
-    elif target_profile_ids:
-        wanted = set(target_profile_ids)
-        accounts = [a for a in accounts if a["id"] in wanted]
-        if not accounts:
-            raise KeyError("None of the selected profiles are enrolled in this project.")
-    else:
-        accounts = [a for a in accounts if a.get("enabled", True)]
+    accounts = _select_target_accounts(workspace, slug, target_profile_id, target_profile_ids)
 
     adapter = get_adapter(project.get("adapter", ""))
     points_per_checkin = int(project.get("points_per_checkin", 5) or 5)
     default_region = override_region or project.get("default_region", "ASN")
 
+    onchain_today: dict[str, str] | None = None
+    if adapter is not None and project.get("adapter") == "4dlabs":
+        addrs = [a.get("metamask_address", "") for a in accounts if a.get("metamask_address")]
+        if addrs:
+            try:
+                onchain_today = find_today_onchain_checkins(addrs)
+            except Exception:
+                onchain_today = None
+
     total = len(accounts)
-    yield {"type": "start", "total": total, "project": project["name"]}
+    yield {"type": "start", "total": total, "project": project["name"], "mode": "buzz"}
 
     success_count = 0
     skipped_count = 0
@@ -323,7 +490,7 @@ def _execute_buzz_sequence(
     for idx, acct in enumerate(accounts, start=1):
         pid = acct["id"]
         pname = acct["profile_name"]
-        mm_addr = acct.get("metamask_address", "")
+        mm_addr = (acct.get("metamask_address") or "").strip()
 
         yield {
             "type": "progress",
@@ -341,6 +508,18 @@ def _execute_buzz_sequence(
                 "profile_name": pname,
                 "status": "Skipped",
                 "reason": "Already checked in today (UTC)",
+            }
+            continue
+
+        # Strictly require BOTH submitted MetaMask public address and submitted private key.
+        if not mm_addr or not Web3.is_address(mm_addr) or not acct.get("has_private_key"):
+            skipped_count += 1
+            yield {
+                "type": "result",
+                "profile_id": pid,
+                "profile_name": pname,
+                "status": "Skipped",
+                "reason": "Requires both MetaMask public address and private key",
             }
             continue
 
@@ -374,6 +553,19 @@ def _execute_buzz_sequence(
             continue
 
         if not pk:
+            skipped_count += 1
+            yield {
+                "type": "result",
+                "profile_id": pid,
+                "profile_name": pname,
+                "status": "Skipped",
+                "reason": "Requires both MetaMask public address and private key",
+            }
+            continue
+
+        # Ensure private key actually corresponds to the submitted MetaMask public address.
+        if Account.from_key(pk).address.lower() != mm_addr.lower():
+            del pk
             failed_count += 1
             res = record_buzz_result(
                 uid,
@@ -386,10 +578,38 @@ def _execute_buzz_sequence(
                 "",
                 "0",
                 0,
-                "Missing private key (add it in profile drawer)",
+                "Private key does not match submitted MetaMask public address.",
             )
             yield {"type": "result", **res}
             continue
+
+        # Live verification against 4DLabs website (MetaMask SIWE) + BSC today's logs before sending tx.
+        if hasattr(adapter, "verify_checked_in_today"):
+            try:
+                ver = adapter.verify_checked_in_today(pk, mm_addr, onchain_today=onchain_today)
+                if ver.get("checked_in_today"):
+                    sync_verified_checkin(
+                        uid,
+                        slug,
+                        pid,
+                        checked_in_today=True,
+                        region=ver.get("last_location") or default_region,
+                        tx_hash=ver.get("onchain_tx_hash") or "",
+                        website_score=ver.get("website_score"),
+                    )
+                    del pk
+                    skipped_count += 1
+                    yield {
+                        "type": "result",
+                        "profile_id": pid,
+                        "profile_name": pname,
+                        "status": "Skipped",
+                        "reason": f"Verified on {ver.get('source', 'dapp.4dlabs.space')}: already checked in today",
+                    }
+                    continue
+            except Exception:
+                # If verification endpoint temporarily errors, proceed cautiously or let on-chain execute.
+                pass
 
         outcome = adapter.perform_buzz(
             private_key=pk,
@@ -421,11 +641,42 @@ def _execute_buzz_sequence(
 
     yield {
         "type": "done",
+        "mode": "buzz",
         "total": total,
         "success": success_count,
         "skipped": skipped_count,
         "failed": failed_count,
     }
+
+
+@app.post("/api/projects/{slug}/verify")
+def api_verify_project(
+    slug: str,
+    body: BuzzRequest,
+    stream: bool = Query(default=True),
+    user: AuthUser = Depends(require_allowed_user),
+):
+    try:
+        get_project_workspace(user.uid, slug)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    if stream:
+        def event_stream():
+            try:
+                for event in _execute_verify_sequence(
+                    user.uid, slug, body.profile_id, body.profile_ids
+                ):
+                    yield f"data: {json.dumps(event)}\n\n"
+            except Exception as exc:
+                yield f"data: {json.dumps({'type': 'error', 'detail': str(exc)})}\n\n"
+
+        return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+    events = list(
+        _execute_verify_sequence(user.uid, slug, body.profile_id, body.profile_ids)
+    )
+    return {"events": events}
 
 
 @app.post("/api/projects/{slug}/buzz")

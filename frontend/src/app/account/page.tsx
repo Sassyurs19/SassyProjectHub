@@ -75,11 +75,11 @@ export default function UserAccountPage() {
     <div className="min-h-screen">
       <Navbar user={user} />
 
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-5xl px-4 pt-6 pb-24 sm:px-6 md:py-8">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-white">User Profile</h1>
-            <p className="text-sm text-zinc-400">
+            <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">User Profile</h1>
+            <p className="text-xs text-zinc-400 sm:text-sm">
               Main Google operator identity, vault security posture, and workspace totals.
             </p>
           </div>
@@ -101,32 +101,32 @@ export default function UserAccountPage() {
         {user && (
           <div className="space-y-6">
             {/* Main Operator Card */}
-            <section className="rounded-2xl border border-white/15 bg-[#050505] p-6">
-              <div className="flex flex-wrap items-center justify-between gap-6">
-                <div className="flex items-center gap-4">
+            <section className="rounded-2xl border border-white/15 bg-[#050505] p-4 sm:p-6">
+              <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+                <div className="flex min-w-0 items-center gap-4">
                   {user.picture ? (
                     <img
                       src={user.picture}
                       alt={user.name}
-                      className="h-16 w-16 rounded-2xl border border-white/25 object-cover"
+                      className="h-14 w-14 shrink-0 rounded-2xl border border-white/25 object-cover sm:h-16 sm:w-16"
                     />
                   ) : (
-                    <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/20 bg-black text-white">
-                      <UserCircle2 className="h-8 w-8" />
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-black text-white sm:h-16 sm:w-16">
+                      <UserCircle2 className="h-7 w-7 sm:h-8 sm:w-8" />
                     </div>
                   )}
-                  <div>
-                    <div className="flex items-center gap-2.5">
-                      <h2 className="text-xl font-bold text-white">{user.name}</h2>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="truncate text-lg font-bold text-white sm:text-xl">{user.name}</h2>
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold text-emerald-300">
                         <CheckCircle2 className="h-3 w-3" /> VERIFIED GOOGLE
                       </span>
                     </div>
-                    <div className="mt-1 flex items-center gap-2 text-xs text-zinc-300">
-                      <Mail className="h-3.5 w-3.5 text-zinc-500" />
-                      {user.email}
+                    <div className="mt-1 flex items-center gap-2 truncate text-xs text-zinc-300">
+                      <Mail className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                      <span className="truncate">{user.email}</span>
                     </div>
-                    <div className="mt-1 font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">
+                    <div className="mt-1 break-all font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">
                       UID: {user.uid}
                     </div>
                   </div>
@@ -135,7 +135,7 @@ export default function UserAccountPage() {
                 <div className="flex gap-2">
                   <Link
                     href="/projects"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-black hover:bg-zinc-200 sm:w-auto sm:py-2"
                   >
                     Open Projects <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
@@ -145,7 +145,7 @@ export default function UserAccountPage() {
 
             {/* Account Metrics */}
             {kpis && (
-              <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                 <MetricTile label="Projects Owned" value={String(kpis.total_projects)} />
                 <MetricTile label="Chrome Profiles" value={String(kpis.total_profiles)} />
                 <MetricTile

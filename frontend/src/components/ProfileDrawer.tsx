@@ -138,7 +138,7 @@ export function ProfileDrawer({
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm">
       <div className="flex h-full w-full max-w-lg flex-col border-l border-white/15 bg-[#050505] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
+        <div className="flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-6">
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-lg font-semibold text-white">{account.profile_name}</h2>
@@ -161,7 +161,7 @@ export function ProfileDrawer({
           </button>
         </div>
 
-        <form onSubmit={handleSave} className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
+        <form onSubmit={handleSave} className="flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-6">
           {onBuzzSingle && (
             <div className="flex items-center justify-between rounded-xl border border-white/15 bg-zinc-950 p-4">
               <div>
@@ -193,12 +193,23 @@ export function ProfileDrawer({
 
               <button
                 type="button"
-                disabled={account.checked_in_today || !account.has_private_key || isBuzzingThis}
+                disabled={
+                  account.checked_in_today ||
+                  !account.has_private_key ||
+                  !account.metamask_address ||
+                  isBuzzingThis
+                }
                 onClick={() => onBuzzSingle(account.id)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-35"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-35"
               >
                 <Zap className="h-3.5 w-3.5" />
-                {isBuzzingThis ? "Buzzing..." : account.checked_in_today ? "Done" : "Buzz Now"}
+                {isBuzzingThis
+                  ? "Buzzing..."
+                  : account.checked_in_today
+                  ? "Done"
+                  : !account.metamask_address || !account.has_private_key
+                  ? "Need 0x + Key"
+                  : "Buzz Now"}
               </button>
             </div>
           )}
@@ -361,14 +372,14 @@ export function ProfileDrawer({
             </div>
           )}
 
-          <div className="flex items-center justify-between pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
             <button
               type="button"
               onClick={handleDeleteProfile}
               disabled={saving}
               className="inline-flex items-center gap-1 rounded-xl border border-rose-500/30 px-3 py-2 text-xs text-rose-400 hover:bg-rose-500/10"
             >
-              <Trash2 className="h-3.5 w-3.5" /> Delete Profile
+              <Trash2 className="h-3.5 w-3.5" /> Delete
             </button>
             <div className="flex gap-2">
               <button

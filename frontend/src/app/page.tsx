@@ -126,9 +126,9 @@ export default function LandingPage() {
       </header>
 
       {/* Render-style Centered + Floating Terminal Hero */}
-      <section className="relative z-10 mx-auto w-full max-w-6xl px-4 pb-16 pt-14 sm:px-8 lg:pt-20">
+      <section className="relative z-10 mx-auto w-full max-w-6xl px-4 pb-12 pt-10 sm:px-8 sm:pb-16 sm:pt-14 lg:pt-20">
         <div className="mx-auto max-w-3xl text-center">
-          <div className="mb-6 inline-flex items-center gap-2.5 rounded-full border border-white/15 bg-black/80 px-4 py-1.5 font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.18em] text-zinc-300 backdrop-blur">
+          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/80 px-3.5 py-1.5 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.14em] text-zinc-300 backdrop-blur sm:mb-6 sm:gap-2.5 sm:px-4 sm:text-[11px] sm:tracking-[0.18em]">
             <Zap className="h-3.5 w-3.5 text-white" />
             Chrome Profiles · Hidden Vault · Daily Buzz
           </div>
@@ -270,7 +270,7 @@ export default function LandingPage() {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-white/10 bg-black p-4 font-[family-name:var(--font-mono)] text-[11px] leading-relaxed md:col-span-7">
+              <div className="overflow-x-auto rounded-xl border border-white/10 bg-black p-3.5 font-[family-name:var(--font-mono)] text-[10px] leading-relaxed sm:p-4 sm:text-[11px] md:col-span-7">
                 <div className="mb-2 text-zinc-500">$ sassy-buzz --project 4dlabs --region ASN</div>
                 <div className="text-zinc-300">
                   [01/10] Backup 01 (Profile 23) → <span className="text-emerald-400">SUCCESS</span> · +5 pts · 0xbf86...Ce5D

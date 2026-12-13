@@ -73,6 +73,7 @@ export interface WorkspaceResponse {
 
 export interface BuzzEvent {
   type: "start" | "progress" | "result" | "done" | "error";
+  mode?: "buzz" | "verify";
   project?: string;
   index?: number;
   total?: number;
@@ -85,11 +86,15 @@ export interface BuzzEvent {
   score_delta?: number;
   total_score?: number;
   streak?: number;
+  website_score?: number | null;
   error?: string;
   reason?: string;
   success?: number;
   skipped?: number;
   failed?: number;
+  done_today?: number;
+  pending_today?: number;
+  unready?: number;
   detail?: string;
 }
 
@@ -303,25 +308,22 @@ export function deleteProfileKey(profileId: string) {
   );
 }
 
-export async function streamBuzz(
-  slug: string,
-  payload: { profile_id?: string | null; profile_ids?: string[] | null; region?: string | null },
+async function streamSsePost(
+  path: string,
+  payload: Record<string, unknown>,
   onEvent: (event: BuzzEvent) => void
 ) {
   const headers = await authHeaders();
-  const response = await fetch(
-    `${API_BASE_URL}/api/projects/${encodeURIComponent(slug)}/buzz?stream=true`,
-    {
-      method: "POST",
-      headers: {
-        ...headers,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    }
-  );
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: "POST",
+    headers: {
+      ...headers,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
   if (!response.ok || !response.body) {
-    throw new Error(`Buzz request failed (${response.status})`);
+    throw new Error(`Stream request failed (${response.status})`);
   }
 
   const reader = response.body.getReader();
@@ -344,6 +346,30 @@ export async function streamBuzz(
       }
     }
   }
+}
+
+export async function streamBuzz(
+  slug: string,
+  payload: { profile_id?: string | null; profile_ids?: string[] | null; region?: string | null },
+  onEvent: (event: BuzzEvent) => void
+) {
+  return streamSsePost(
+    `/api/projects/${encodeURIComponent(slug)}/buzz?stream=true`,
+    payload,
+    onEvent
+  );
+}
+
+export async function streamVerifyProject(
+  slug: string,
+  payload: { profile_id?: string | null; profile_ids?: string[] | null },
+  onEvent: (event: BuzzEvent) => void
+) {
+  return streamSsePost(
+    `/api/projects/${encodeURIComponent(slug)}/verify?stream=true`,
+    payload,
+    onEvent
+  );
 }
 
 export function getUtcResetCountdown(): string {

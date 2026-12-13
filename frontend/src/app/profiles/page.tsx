@@ -101,18 +101,20 @@ export default function ProfilesPage() {
     <div className="min-h-screen">
       <Navbar user={user} />
 
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <main className="mx-auto max-w-7xl px-4 pt-6 pb-24 sm:px-6 md:py-8">
+        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-white">Profiles Directory</h1>
-            <p className="text-sm text-zinc-400">
+            <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
+              Profiles Directory
+            </h1>
+            <p className="text-xs text-zinc-400 sm:text-sm">
               All Chrome profiles, socials, MetaMask &amp; Phantom IDs, and encrypted private keys.
             </p>
           </div>
 
           <button
             onClick={() => setModalOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-black transition hover:bg-zinc-200"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-black transition hover:bg-zinc-200 sm:w-auto"
           >
             <Plus className="h-4 w-4" />
             Import CSV / Add Manual
@@ -155,71 +157,130 @@ export default function ProfilesPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#050505]">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-white/10 bg-zinc-950 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-400">
-                  <tr>
-                    <th className="px-4 py-3">Profile</th>
-                    <th className="px-4 py-3">Email</th>
-                    <th className="px-4 py-3">Discord / Twitter</th>
-                    <th className="px-4 py-3">MetaMask / Phantom</th>
-                    <th className="px-4 py-3">Vault Key</th>
-                    <th className="px-4 py-3">Today</th>
-                    <th className="px-4 py-3 text-right">Total Score</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/10">
-                  {filtered.map((prof) => (
-                    <tr
-                      key={prof.id}
-                      onClick={() => setSelectedId(prof.id)}
-                      className="cursor-pointer transition hover:bg-white/[0.04]"
-                    >
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-white">{prof.profile_name}</div>
-                        <div className="font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">
-                          {prof.chrome_dir || "-"}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-zinc-300">{prof.email || "-"}</td>
-                      <td className="px-4 py-3">
-                        <div className="text-zinc-200">{prof.discord_name || "-"}</div>
-                        <div className="text-[11px] text-zinc-500">{prof.twitter_name || "-"}</div>
-                      </td>
-                      <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-[11px]">
-                        <div className="text-zinc-200">{shortAddr(prof.metamask_address)}</div>
-                        <div className="text-zinc-500">{shortAddr(prof.phantom_address)}</div>
-                      </td>
-                      <td className="px-4 py-3">
-                        {prof.has_private_key ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold text-emerald-300">
-                            <KeyRound className="h-3 w-3" /> SAVED
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] text-amber-300">
-                            MISSING
+          <>
+            {/* Mobile Profile Cards */}
+            <div className="space-y-2.5 md:hidden">
+              {filtered.map((prof) => (
+                <button
+                  key={prof.id}
+                  type="button"
+                  onClick={() => setSelectedId(prof.id)}
+                  className="block w-full rounded-2xl border border-white/12 bg-[#050505] p-4 text-left transition active:bg-white/[0.05]"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-semibold text-white">
+                          {prof.profile_name}
+                        </span>
+                        {prof.chrome_dir && (
+                          <span className="shrink-0 font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
+                            {prof.chrome_dir}
                           </span>
                         )}
-                      </td>
-                      <td className="px-4 py-3">
+                      </div>
+                      <div className="mt-0.5 truncate text-xs text-zinc-400">
+                        {prof.email || "No email"}
+                      </div>
+                    </div>
+
+                    <div className="shrink-0 text-right font-[family-name:var(--font-mono)]">
+                      <div className="text-xs font-semibold text-white">{prof.total_score} pts</div>
+                      <div className="mt-0.5 text-[10px]">
                         {prof.checked_in_today ? (
-                          <span className="inline-flex items-center gap-1 text-emerald-400">
-                            <CheckCircle2 className="h-3.5 w-3.5" /> Done
-                          </span>
+                          <span className="text-emerald-400">Done</span>
                         ) : (
                           <span className="text-zinc-500">Pending</span>
                         )}
-                      </td>
-                      <td className="px-4 py-3 text-right font-[family-name:var(--font-mono)] font-semibold text-white">
-                        {prof.total_score} pts
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-2.5 font-[family-name:var(--font-mono)] text-[10px]">
+                    <span className="text-zinc-400">
+                      {shortAddr(prof.metamask_address)}
+                    </span>
+                    {prof.has_private_key ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 font-semibold text-emerald-300">
+                        <KeyRound className="h-3 w-3" /> SAVED
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-300">
+                        MISSING KEY
+                      </span>
+                    )}
+                  </div>
+                </button>
+              ))}
             </div>
-          </div>
+
+            {/* Desktop Table */}
+            <div className="hidden overflow-hidden rounded-2xl border border-white/15 bg-[#050505] md:block">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-white/10 bg-zinc-950 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-400">
+                    <tr>
+                      <th className="px-4 py-3">Profile</th>
+                      <th className="px-4 py-3">Email</th>
+                      <th className="px-4 py-3">Discord / Twitter</th>
+                      <th className="px-4 py-3">MetaMask / Phantom</th>
+                      <th className="px-4 py-3">Vault Key</th>
+                      <th className="px-4 py-3">Today</th>
+                      <th className="px-4 py-3 text-right">Total Score</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/10">
+                    {filtered.map((prof) => (
+                      <tr
+                        key={prof.id}
+                        onClick={() => setSelectedId(prof.id)}
+                        className="cursor-pointer transition hover:bg-white/[0.04]"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-white">{prof.profile_name}</div>
+                          <div className="font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">
+                            {prof.chrome_dir || "-"}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-zinc-300">{prof.email || "-"}</td>
+                        <td className="px-4 py-3">
+                          <div className="text-zinc-200">{prof.discord_name || "-"}</div>
+                          <div className="text-[11px] text-zinc-500">{prof.twitter_name || "-"}</div>
+                        </td>
+                        <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-[11px]">
+                          <div className="text-zinc-200">{shortAddr(prof.metamask_address)}</div>
+                          <div className="text-zinc-500">{shortAddr(prof.phantom_address)}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          {prof.has_private_key ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold text-emerald-300">
+                              <KeyRound className="h-3 w-3" /> SAVED
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] text-amber-300">
+                              MISSING
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          {prof.checked_in_today ? (
+                            <span className="inline-flex items-center gap-1 text-emerald-400">
+                              <CheckCircle2 className="h-3.5 w-3.5" /> Done
+                            </span>
+                          ) : (
+                            <span className="text-zinc-500">Pending</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right font-[family-name:var(--font-mono)] font-semibold text-white">
+                          {prof.total_score} pts
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
         )}
       </main>
 

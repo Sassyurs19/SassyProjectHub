@@ -92,10 +92,10 @@ export default function ProjectsHubPage() {
     <div className="min-h-screen">
       <Navbar user={user} />
 
-      <main className="mx-auto max-w-6xl px-4 py-7 sm:px-6">
+      <main className="mx-auto max-w-6xl px-4 pt-6 pb-24 sm:px-6 md:py-7">
         {/* Header */}
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-          <div>
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <div className="min-w-0">
             <h1 className="text-xl font-bold tracking-tight text-white">Projects</h1>
             <p className="text-xs text-zinc-400">
               Select a project to manage Chrome profiles, encrypted keys, and daily Buzz.
@@ -104,7 +104,7 @@ export default function ProjectsHubPage() {
 
           <button
             onClick={() => setShowAddModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Project
@@ -112,7 +112,7 @@ export default function ProjectsHubPage() {
         </div>
 
         {/* Sleek Unified Hairline Strip */}
-        <div className="mb-6 grid grid-cols-2 divide-y divide-white/10 overflow-hidden rounded-xl border border-white/10 bg-[#050505]/85 backdrop-blur-sm sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+        <div className="mb-6 grid grid-cols-2 gap-[1px] overflow-hidden rounded-xl border border-white/10 bg-white/10 backdrop-blur-sm sm:grid-cols-4">
           <SummaryCell
             label="Daily Reminder"
             value={totalPendingAll > 0 ? `${totalPendingAll} pending` : "All caught up"}
@@ -303,11 +303,11 @@ function SummaryCell({
       ? "text-amber-300"
       : "text-white";
   return (
-    <div className="px-4 py-3">
+    <div className="bg-[#050505]/95 px-4 py-3">
       <div className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
         {label}
       </div>
-      <div className={`mt-1 text-base font-bold ${valClass}`}>{value}</div>
+      <div className={`mt-1 text-sm font-bold sm:text-base ${valClass}`}>{value}</div>
     </div>
   );
 }

@@ -69,10 +69,12 @@ export default function AnalysisPage() {
     <div className="min-h-screen">
       <Navbar user={user} />
 
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold tracking-tight text-white">Analytics &amp; Scores</h1>
-          <p className="text-sm text-zinc-400">
+      <main className="mx-auto max-w-7xl px-4 pt-6 pb-24 sm:px-6 md:py-8">
+        <div className="mb-5 sm:mb-6">
+          <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
+            Analytics &amp; Scores
+          </h1>
+          <p className="text-xs text-zinc-400 sm:text-sm">
             14-day check-in reliability, gas telemetry, and per-profile score rankings.
           </p>
         </div>
@@ -86,28 +88,28 @@ export default function AnalysisPage() {
         {kpis && (
           <>
             {/* KPI Grid */}
-            <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="mb-6 grid grid-cols-2 gap-3 sm:mb-8 sm:gap-4 lg:grid-cols-5">
               <KpiCard
-                label="Total Portfolio Score"
+                label="Portfolio Score"
                 value={`${kpis.total_score} pts`}
                 sub={`${kpis.total_projects} active project(s)`}
                 icon={<Trophy className="h-4 w-4 text-emerald-400" />}
               />
               <KpiCard
-                label="Buzz Success Rate"
+                label="Success Rate"
                 value={`${kpis.success_rate}%`}
                 sub={`${kpis.total_checkins} ok · ${kpis.total_failed} failed`}
                 icon={<Activity className="h-4 w-4 text-white" />}
               />
               <KpiCard
-                label="Total Gas Spent"
+                label="Gas Spent"
                 value={`${kpis.total_fee_bnb}`}
                 sub="BNB on BSC Mainnet"
                 icon={<Fuel className="h-4 w-4 text-zinc-300" />}
               />
               <KpiCard
                 label="Vault Coverage"
-                value={`${kpis.keys_configured} / ${kpis.total_profiles}`}
+                value={`${kpis.keys_configured}/${kpis.total_profiles}`}
                 sub="Encrypted keys stored"
                 icon={<KeyRound className="h-4 w-4 text-emerald-400" />}
               />
@@ -116,13 +118,14 @@ export default function AnalysisPage() {
                 value={String(kpis.pending_today)}
                 sub="Accounts needing Buzz"
                 icon={<Flame className="h-4 w-4 text-amber-300" />}
+                className="col-span-2 lg:col-span-1"
               />
             </div>
 
             {/* 14-Day Activity Chart + Project Breakdown */}
-            <div className="mb-8 grid gap-6 lg:grid-cols-12">
-              <div className="rounded-2xl border border-white/15 bg-[#050505] p-6 lg:col-span-7">
-                <div className="mb-4 flex items-center justify-between">
+            <div className="mb-6 grid gap-4 sm:mb-8 sm:gap-6 lg:grid-cols-12">
+              <div className="rounded-2xl border border-white/15 bg-[#050505] p-4 sm:p-6 lg:col-span-7">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-semibold text-white">14-Day Buzz Activity</h2>
                     <p className="font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">
@@ -139,14 +142,14 @@ export default function AnalysisPage() {
                   </div>
                 </div>
 
-                <div className="flex h-48 items-end gap-2 pt-4">
-                  {trend.map((day) => {
+                <div className="flex h-44 items-end gap-1.5 pt-4 sm:h-48 sm:gap-2">
+                  {trend.map((day, idx) => {
                     const total = day.success + day.failed;
                     const successH = Math.round((day.success / maxDayCount) * 100);
                     const failedH = Math.round((day.failed / maxDayCount) * 100);
                     return (
                       <div key={day.date} className="flex flex-1 flex-col items-center gap-2">
-                        <div className="flex h-36 w-full flex-col justify-end gap-0.5">
+                        <div className="flex h-32 w-full flex-col justify-end gap-0.5 sm:h-36">
                           {day.failed > 0 && (
                             <div
                               title={`${day.date}: ${day.failed} failed`}
@@ -164,7 +167,11 @@ export default function AnalysisPage() {
                             total === 0 && <div className="h-1 w-full rounded bg-zinc-900" />
                           )}
                         </div>
-                        <span className="font-[family-name:var(--font-mono)] text-[9px] text-zinc-500">
+                        <span
+                          className={`font-[family-name:var(--font-mono)] text-[9px] text-zinc-500 ${
+                            idx % 2 === 1 ? "hidden sm:inline" : ""
+                          }`}
+                        >
                           {day.date.slice(5)}
                         </span>
                       </div>
@@ -173,7 +180,7 @@ export default function AnalysisPage() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-white/15 bg-[#050505] p-6 lg:col-span-5">
+              <div className="rounded-2xl border border-white/15 bg-[#050505] p-4 sm:p-6 lg:col-span-5">
                 <h2 className="mb-4 text-sm font-semibold text-white">Project Breakdown</h2>
                 <div className="space-y-3">
                   {(data?.projects || []).map((proj) => {
@@ -229,7 +236,53 @@ export default function AnalysisPage() {
                 </h2>
               </div>
 
-              <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#050505]">
+              {/* Mobile Leaderboard Cards */}
+              <div className="space-y-2 md:hidden">
+                {(data?.leaderboard || []).map((row, idx) => (
+                  <div
+                    key={row.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-white/12 bg-[#050505] px-4 py-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="font-[family-name:var(--font-mono)] text-xs font-semibold text-zinc-500">
+                        #{String(idx + 1).padStart(2, "0")}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold text-white">
+                          {row.profile_name}
+                          {row.chrome_dir && (
+                            <span className="ml-1.5 font-[family-name:var(--font-mono)] text-[10px] font-normal text-zinc-500">
+                              {row.chrome_dir}
+                            </span>
+                          )}
+                        </div>
+                        <div className="truncate text-[11px] text-zinc-400">
+                          {row.email || "No email"}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0 text-right">
+                      <div className="font-[family-name:var(--font-mono)] text-xs font-semibold text-white">
+                        {row.total_score} pts
+                      </div>
+                      <div className="mt-0.5 flex items-center justify-end gap-2 font-[family-name:var(--font-mono)] text-[10px]">
+                        <span className="text-zinc-500">{row.max_streak}d</span>
+                        <span
+                          className={
+                            row.checked_in_today ? "text-emerald-400" : "text-amber-300"
+                          }
+                        >
+                          {row.checked_in_today ? "Done" : "Pending"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Leaderboard Table */}
+              <div className="hidden overflow-hidden rounded-2xl border border-white/15 bg-[#050505] md:block">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead className="border-b border-white/10 bg-zinc-950 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-400">
@@ -291,19 +344,21 @@ function KpiCard({
   value,
   sub,
   icon,
+  className = "",
 }: {
   label: string;
   value: string;
   sub: string;
   icon: React.ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#050505] p-4">
+    <div className={`rounded-2xl border border-white/10 bg-[#050505] p-3.5 sm:p-4 ${className}`}>
       <div className="flex items-center justify-between font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
         <span>{label}</span>
         {icon}
       </div>
-      <div className="mt-2 font-[family-name:var(--font-mono)] text-2xl font-bold text-white">
+      <div className="mt-1.5 font-[family-name:var(--font-mono)] text-xl font-bold text-white sm:mt-2 sm:text-2xl">
         {value}
       </div>
       <div className="mt-0.5 text-[11px] text-zinc-500">{sub}</div>

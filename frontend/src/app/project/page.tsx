@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Plus,
   Search,
+  ShieldCheck,
   Terminal,
   Zap,
 } from "lucide-react";
@@ -22,6 +23,7 @@ import {
   fetchMe,
   fetchWorkspace,
   streamBuzz,
+  streamVerifyProject,
   UserProfile,
   WorkspaceResponse,
 } from "@/lib/api";
@@ -58,9 +60,10 @@ function ProjectWorkspaceInner() {
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
   const [importOpen, setImportOpen] = useState(false);
 
-  // Buzz state
+  // Buzz & Verify state
   const [region, setRegion] = useState("ASN");
   const [buzzingAll, setBuzzingAll] = useState(false);
+  const [verifyingAll, setVerifyingAll] = useState(false);
   const [buzzingSingleId, setBuzzingSingleId] = useState<string | null>(null);
   const [buzzProgress, setBuzzProgress] = useState<{ current: number; total: number }>({
     current: 0,
@@ -131,7 +134,10 @@ function ProjectWorkspaceInner() {
   }, [accounts, filter, search]);
 
   const readyToBuzzCount = accounts.filter(
-    (a) => !a.checked_in_today && a.has_private_key
+    (a) => !a.checked_in_today && a.has_private_key && Boolean(a.metamask_address)
+  ).length;
+  const unreadyCount = accounts.filter(
+    (a) => !a.has_private_key || !Boolean(a.metamask_address)
   ).length;
   const missingKeyCount = accounts.filter((a) => !a.has_private_key).length;
 
@@ -210,6 +216,60 @@ function ProjectWorkspaceInner() {
     }
   }
 
+  async function runVerify(selectedOnly = false) {
+    const selectedList = selectedOnly ? Array.from(checkedIds) : null;
+    setVerifyingAll(true);
+    setBuzzProgress({ current: 0, total: selectedList?.length || accounts.length });
+    setBuzzLogs(["> Verifying wallets live on dapp.4dlabs.space & BSC Mainnet..."]);
+
+    try {
+      await streamVerifyProject(
+        slug,
+        { profile_ids: selectedList },
+        (ev) => {
+          if (ev.type === "start") {
+            setBuzzProgress({ current: 0, total: ev.total || 0 });
+            setBuzzLogs((prev) => [
+              ...prev,
+              `> Checking ${ev.total} wallet(s) against 4DLabs website...`,
+            ]);
+          } else if (ev.type === "progress") {
+            setBuzzProgress({ current: ev.index || 0, total: ev.total || 0 });
+          } else if (ev.type === "result") {
+            const scoreTag =
+              ev.website_score !== undefined && ev.website_score !== null
+                ? ` · 4D Score: ${ev.website_score}`
+                : "";
+            const detail =
+              ev.status === "VerifiedDone"
+                ? `DONE TODAY (${ev.reason || "4DLabs"})${scoreTag}`
+                : ev.status === "VerifiedPending"
+                ? `PENDING TODAY${scoreTag}`
+                : ev.status === "Skipped"
+                ? `SKIPPED (${ev.reason || "Missing address or key"})`
+                : `ERROR (${ev.error || "Check failed"})`;
+            setBuzzLogs((prev) => [...prev, `[${ev.profile_name}] ${detail}`]);
+          } else if (ev.type === "done") {
+            setBuzzLogs((prev) => [
+              ...prev,
+              `✓ Verify complete -> Done Today: ${ev.done_today} | Pending Buzz: ${ev.pending_today} | Missing 0x/Key: ${ev.unready}`,
+            ]);
+          } else if (ev.type === "error") {
+            setBuzzLogs((prev) => [...prev, `! Error: ${ev.detail}`]);
+          }
+        }
+      );
+      await reload();
+    } catch (err) {
+      setBuzzLogs((prev) => [
+        ...prev,
+        `! Verify error: ${err instanceof Error ? err.message : "Failed"}`,
+      ]);
+    } finally {
+      setVerifyingAll(false);
+    }
+  }
+
   if (loading) {
     return <LoadingScreen title="SASSYPROJECT HUB" subtitle={`LOADING ${slug.toUpperCase()}...`} />;
   }
@@ -224,13 +284,13 @@ function ProjectWorkspaceInner() {
     <div className="min-h-screen">
       <Navbar user={user} />
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-7xl px-4 pt-5 pb-24 sm:px-6 md:py-6">
         {/* Clean Single Header + Primary Buzz Actions */}
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
           <div className="flex items-center gap-3">
             <Link
               href="/projects"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition hover:border-white/25 hover:text-white"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition hover:border-white/25 hover:text-white"
               title="Back to Projects"
             >
               <ArrowLeft className="h-4 w-4" />
@@ -244,9 +304,9 @@ function ProjectWorkspaceInner() {
                 />
               </div>
             )}
-            <div>
-              <div className="flex items-center gap-2.5">
-                <h1 className="text-xl font-bold tracking-tight text-white">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate text-xl font-bold tracking-tight text-white">
                   {project?.name || slug}
                 </h1>
                 {project && (
@@ -258,10 +318,10 @@ function ProjectWorkspaceInner() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
             <button
               onClick={() => setImportOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:border-white/30 hover:bg-white/[0.07]"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:border-white/30 hover:bg-white/[0.07]"
             >
               <Plus className="h-3.5 w-3.5" />
               Import / Add
@@ -270,7 +330,7 @@ function ProjectWorkspaceInner() {
             <select
               value={region}
               onChange={(e) => setRegion(e.target.value)}
-              disabled={buzzingAll}
+              disabled={buzzingAll || verifyingAll}
               className="rounded-lg border border-white/15 bg-black/80 px-2.5 py-2 font-[family-name:var(--font-mono)] text-xs text-zinc-200 focus:border-white focus:outline-none"
             >
               {REGIONS.map((r) => (
@@ -280,11 +340,26 @@ function ProjectWorkspaceInner() {
               ))}
             </select>
 
+            {project?.adapter === "4dlabs" && (
+              <button
+                onClick={() => runVerify(checkedIds.size > 0)}
+                disabled={buzzingAll || verifyingAll || accounts.length === 0}
+                className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-white transition hover:border-white/35 hover:bg-white/[0.09] disabled:cursor-not-allowed disabled:opacity-35 sm:col-span-1"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                {verifyingAll
+                  ? `Verifying (${buzzProgress.current}/${buzzProgress.total})`
+                  : checkedIds.size > 0
+                  ? `Verify Selected (${checkedIds.size})`
+                  : "Verify 4DLabs"}
+              </button>
+            )}
+
             {checkedIds.size > 0 && (
               <button
                 onClick={() => runBuzz({ selectedOnly: true })}
-                disabled={buzzingAll}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/20 disabled:opacity-40"
+                disabled={buzzingAll || verifyingAll}
+                className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/20 disabled:opacity-40 sm:col-span-1"
               >
                 <Zap className="h-3.5 w-3.5" />
                 Buzz Selected ({checkedIds.size})
@@ -293,14 +368,16 @@ function ProjectWorkspaceInner() {
 
             <button
               onClick={() => runBuzz({})}
-              disabled={buzzingAll || !project || project.pending_today === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-35"
+              disabled={buzzingAll || verifyingAll || !project || readyToBuzzCount === 0}
+              className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-35 sm:col-span-1"
             >
               <Zap className="h-3.5 w-3.5" />
               {buzzingAll
                 ? `Buzzing (${buzzProgress.current}/${buzzProgress.total})`
+                : readyToBuzzCount > 0
+                ? `Buzz Ready (${readyToBuzzCount})`
                 : project?.pending_today
-                ? `Buzz Pending (${project.pending_today})`
+                ? "Need 0x + Key"
                 : "All Done Today"}
             </button>
           </div>
@@ -308,7 +385,7 @@ function ProjectWorkspaceInner() {
 
         {/* Compact Unified Metrics Strip */}
         {project && (
-          <div className="mb-5 grid grid-cols-2 divide-y divide-white/10 overflow-hidden rounded-xl border border-white/10 bg-[#050505]/85 backdrop-blur-sm sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+          <div className="mb-5 grid grid-cols-2 gap-[1px] overflow-hidden rounded-xl border border-white/10 bg-white/10 backdrop-blur-sm sm:grid-cols-4">
             <MetricCell
               label="Profiles"
               value={String(project.total_accounts)}
@@ -325,19 +402,19 @@ function ProjectWorkspaceInner() {
               hint={`+${project.points_per_checkin} / Buzz`}
             />
             <MetricCell
-              label="Vault Ready"
+              label="Buzz Ready (0x + Key)"
               value={`${readyToBuzzCount}`}
               hint={
-                missingKeyCount > 0
-                  ? `${missingKeyCount} missing key`
-                  : "All keys saved"
+                unreadyCount > 0
+                  ? `${unreadyCount} need 0x or key`
+                  : "All paired"
               }
             />
           </div>
         )}
 
-        {/* Live Buzz Stream (only shown while buzzing or after a run) */}
-        {(buzzingAll || buzzLogs.length > 0) && (
+        {/* Live Buzz / Verify Stream */}
+        {(buzzingAll || verifyingAll || buzzLogs.length > 0) && (
           <div className="mb-5 rounded-xl border border-white/15 bg-[#050505]/90 p-4 backdrop-blur-sm">
             <div className="mb-2 flex items-center justify-between font-[family-name:var(--font-mono)] text-[10px] text-zinc-400">
               <span className="inline-flex items-center gap-1.5 text-white">
@@ -345,7 +422,7 @@ function ProjectWorkspaceInner() {
               </span>
               <div className="flex items-center gap-3">
                 <span>{pct}%</span>
-                {!buzzingAll && (
+                {!buzzingAll && !verifyingAll && (
                   <button
                     onClick={() => setBuzzLogs([])}
                     className="text-zinc-500 hover:text-white"
@@ -422,39 +499,34 @@ function ProjectWorkspaceInner() {
               </p>
             </div>
           ) : (
-            <div className="sassy-scroll max-h-[500px] overflow-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 z-10 border-b border-white/10 bg-[#080808] font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
-                  <tr>
-                    <th className="w-10 px-4 py-2.5">
-                      <input
-                        type="checkbox"
-                        checked={
-                          filteredAccounts.length > 0 &&
-                          filteredAccounts.every((a) => checkedIds.has(a.id))
-                        }
-                        onChange={toggleAllVisible}
-                        className="h-3.5 w-3.5 rounded border-white/30 bg-black accent-white"
-                      />
-                    </th>
-                    <th className="px-4 py-2.5">Profile</th>
-                    <th className="px-4 py-2.5">Email</th>
-                    <th className="px-4 py-2.5">Socials</th>
-                    <th className="px-4 py-2.5">Wallets</th>
-                    <th className="px-4 py-2.5">Key</th>
-                    <th className="px-4 py-2.5">Status</th>
-                    <th className="px-4 py-2.5 text-right">Score</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/[0.06]">
+            <>
+              {/* Mobile Boxed Scrollable List */}
+              <div className="md:hidden">
+                <div className="flex items-center justify-between border-b border-white/10 bg-[#080808] px-4 py-2 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
+                  <label className="inline-flex items-center gap-2 text-zinc-400">
+                    <input
+                      type="checkbox"
+                      checked={
+                        filteredAccounts.length > 0 &&
+                        filteredAccounts.every((a) => checkedIds.has(a.id))
+                      }
+                      onChange={toggleAllVisible}
+                      className="h-3.5 w-3.5 rounded border-white/30 bg-black accent-white"
+                    />
+                    Select All ({filteredAccounts.length})
+                  </label>
+                  <span>Tap row for vault</span>
+                </div>
+
+                <div className="sassy-scroll max-h-[460px] divide-y divide-white/[0.07] overflow-y-auto">
                   {filteredAccounts.map((acct) => (
-                    <tr
+                    <div
                       key={acct.id}
                       onClick={() => setSelectedId(acct.id)}
-                      className="cursor-pointer transition hover:bg-white/[0.04]"
+                      className="flex cursor-pointer items-start gap-3 px-4 py-3 active:bg-white/[0.05]"
                     >
-                      <td
-                        className="px-4 py-2.5"
+                      <div
+                        className="pt-0.5"
                         onClick={(e) => {
                           e.stopPropagation();
                           toggleCheckbox(acct.id);
@@ -464,95 +536,219 @@ function ProjectWorkspaceInner() {
                           type="checkbox"
                           checked={checkedIds.has(acct.id)}
                           onChange={() => {}}
+                          className="h-4 w-4 rounded border-white/30 bg-black accent-white"
+                        />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0 truncate">
+                            <span className="text-sm font-semibold text-white">
+                              {acct.profile_name}
+                            </span>
+                            {acct.chrome_dir && (
+                              <span className="ml-1.5 font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
+                                {acct.chrome_dir}
+                              </span>
+                            )}
+                          </div>
+                          <span className="shrink-0 font-[family-name:var(--font-mono)] text-xs font-semibold text-white">
+                            {acct.total_score} <span className="text-[10px] font-normal text-zinc-500">· {acct.streak}d</span>
+                          </span>
+                        </div>
+
+                        <div className="mt-0.5 truncate text-[11px] text-zinc-400">
+                          {acct.email || shortAddr(acct.metamask_address) || "No email / wallet"}
+                        </div>
+
+                        <div className="mt-2 flex flex-wrap items-center gap-3 font-[family-name:var(--font-mono)] text-[10px]">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                acct.checked_in_today
+                                  ? "bg-emerald-400"
+                                  : acct.last_status === "Failed"
+                                  ? "bg-rose-400"
+                                  : "bg-zinc-500"
+                              }`}
+                            />
+                            <span
+                              className={
+                                acct.checked_in_today
+                                  ? "text-emerald-300"
+                                  : acct.last_status === "Failed"
+                                  ? "text-rose-300"
+                                  : "text-zinc-400"
+                              }
+                            >
+                              {acct.checked_in_today
+                                ? "Done"
+                                : acct.last_status === "Failed"
+                                ? "Failed"
+                                : "Pending"}
+                            </span>
+                          </span>
+
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                acct.has_private_key ? "bg-emerald-400" : "bg-amber-400"
+                              }`}
+                            />
+                            <span
+                              className={
+                                acct.has_private_key ? "text-emerald-300" : "text-zinc-400"
+                              }
+                            >
+                              {acct.has_private_key ? "Key Saved" : "Missing Key"}
+                            </span>
+                          </span>
+
+                          {acct.metamask_address && (
+                            <span className="text-zinc-500">
+                              {shortAddr(acct.metamask_address)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Desktop Boxed Scrollable Table */}
+              <div className="sassy-scroll hidden max-h-[500px] overflow-auto md:block">
+                <table className="w-full text-left text-xs">
+                  <thead className="sticky top-0 z-10 border-b border-white/10 bg-[#080808] font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
+                    <tr>
+                      <th className="w-10 px-4 py-2.5">
+                        <input
+                          type="checkbox"
+                          checked={
+                            filteredAccounts.length > 0 &&
+                            filteredAccounts.every((a) => checkedIds.has(a.id))
+                          }
+                          onChange={toggleAllVisible}
                           className="h-3.5 w-3.5 rounded border-white/30 bg-black accent-white"
                         />
-                      </td>
-                      <td className="px-4 py-2.5 whitespace-nowrap">
-                        <span className="font-medium text-white">{acct.profile_name}</span>
-                        {acct.chrome_dir && (
-                          <span className="ml-2 font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
-                            {acct.chrome_dir}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-2.5 text-zinc-400">
-                        {acct.email || "—"}
-                      </td>
-                      <td className="px-4 py-2.5 text-zinc-400">
-                        {acct.discord_name || acct.twitter_name ? (
-                          <span className="text-[11px]">
-                            {[acct.discord_name, acct.twitter_name].filter(Boolean).join(" · ")}
-                          </span>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                      <td className="px-4 py-2.5 font-[family-name:var(--font-mono)] text-[11px] text-zinc-300">
-                        {acct.metamask_address || acct.phantom_address ? (
-                          <span>
-                            {acct.metamask_address ? shortAddr(acct.metamask_address) : ""}
-                            {acct.metamask_address && acct.phantom_address ? " · " : ""}
-                            {acct.phantom_address ? shortAddr(acct.phantom_address) : ""}
-                          </span>
-                        ) : (
-                          <span className="text-zinc-500">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-2.5 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1.5 font-[family-name:var(--font-mono)] text-[11px]">
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              acct.has_private_key ? "bg-emerald-400" : "bg-amber-400"
-                            }`}
-                          />
-                          <span
-                            className={
-                              acct.has_private_key ? "text-emerald-300" : "text-zinc-400"
-                            }
-                          >
-                            {acct.has_private_key ? "Saved" : "Missing"}
-                          </span>
-                        </span>
-                      </td>
-                      <td className="px-4 py-2.5 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1.5 font-[family-name:var(--font-mono)] text-[11px]">
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              acct.checked_in_today
-                                ? "bg-emerald-400"
-                                : acct.last_status === "Failed"
-                                ? "bg-rose-400"
-                                : "bg-zinc-500"
-                            }`}
-                          />
-                          <span
-                            className={
-                              acct.checked_in_today
-                                ? "text-emerald-300"
-                                : acct.last_status === "Failed"
-                                ? "text-rose-300"
-                                : "text-zinc-400"
-                            }
-                          >
-                            {acct.checked_in_today
-                              ? "Done"
-                              : acct.last_status === "Failed"
-                              ? "Failed"
-                              : "Pending"}
-                          </span>
-                        </span>
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-[family-name:var(--font-mono)] whitespace-nowrap">
-                        <span className="font-semibold text-white">{acct.total_score}</span>
-                        <span className="ml-1.5 text-[10px] text-zinc-500">
-                          {acct.streak}d
-                        </span>
-                      </td>
+                      </th>
+                      <th className="px-4 py-2.5">Profile</th>
+                      <th className="px-4 py-2.5">Email</th>
+                      <th className="px-4 py-2.5">Socials</th>
+                      <th className="px-4 py-2.5">Wallets</th>
+                      <th className="px-4 py-2.5">Key</th>
+                      <th className="px-4 py-2.5">Status</th>
+                      <th className="px-4 py-2.5 text-right">Score</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.06]">
+                    {filteredAccounts.map((acct) => (
+                      <tr
+                        key={acct.id}
+                        onClick={() => setSelectedId(acct.id)}
+                        className="cursor-pointer transition hover:bg-white/[0.04]"
+                      >
+                        <td
+                          className="px-4 py-2.5"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleCheckbox(acct.id);
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checkedIds.has(acct.id)}
+                            onChange={() => {}}
+                            className="h-3.5 w-3.5 rounded border-white/30 bg-black accent-white"
+                          />
+                        </td>
+                        <td className="px-4 py-2.5 whitespace-nowrap">
+                          <span className="font-medium text-white">{acct.profile_name}</span>
+                          {acct.chrome_dir && (
+                            <span className="ml-2 font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
+                              {acct.chrome_dir}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 text-zinc-400">
+                          {acct.email || "—"}
+                        </td>
+                        <td className="px-4 py-2.5 text-zinc-400">
+                          {acct.discord_name || acct.twitter_name ? (
+                            <span className="text-[11px]">
+                              {[acct.discord_name, acct.twitter_name].filter(Boolean).join(" · ")}
+                            </span>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 font-[family-name:var(--font-mono)] text-[11px] text-zinc-300">
+                          {acct.metamask_address || acct.phantom_address ? (
+                            <span>
+                              {acct.metamask_address ? shortAddr(acct.metamask_address) : ""}
+                              {acct.metamask_address && acct.phantom_address ? " · " : ""}
+                              {acct.phantom_address ? shortAddr(acct.phantom_address) : ""}
+                            </span>
+                          ) : (
+                            <span className="text-zinc-500">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1.5 font-[family-name:var(--font-mono)] text-[11px]">
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                acct.has_private_key ? "bg-emerald-400" : "bg-amber-400"
+                              }`}
+                            />
+                            <span
+                              className={
+                                acct.has_private_key ? "text-emerald-300" : "text-zinc-400"
+                              }
+                            >
+                              {acct.has_private_key ? "Saved" : "Missing"}
+                            </span>
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5 whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1.5 font-[family-name:var(--font-mono)] text-[11px]">
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                acct.checked_in_today
+                                  ? "bg-emerald-400"
+                                  : acct.last_status === "Failed"
+                                  ? "bg-rose-400"
+                                  : "bg-zinc-500"
+                              }`}
+                            />
+                            <span
+                              className={
+                                acct.checked_in_today
+                                  ? "text-emerald-300"
+                                  : acct.last_status === "Failed"
+                                  ? "text-rose-300"
+                                  : "text-zinc-400"
+                              }
+                            >
+                              {acct.checked_in_today
+                                ? "Done"
+                                : acct.last_status === "Failed"
+                                ? "Failed"
+                                : "Pending"}
+                            </span>
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-[family-name:var(--font-mono)] whitespace-nowrap">
+                          <span className="font-semibold text-white">{acct.total_score}</span>
+                          <span className="ml-1.5 text-[10px] text-zinc-500">
+                            {acct.streak}d
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
 
@@ -571,7 +767,43 @@ function ProjectWorkspaceInner() {
               </Link>
             </div>
             <div className="overflow-hidden rounded-xl border border-white/10 bg-[#050505]/85 backdrop-blur-sm">
-              <div className="sassy-scroll max-h-52 overflow-auto">
+              {/* Mobile Compact Activity Rows */}
+              <div className="sassy-scroll max-h-60 divide-y divide-white/[0.07] overflow-y-auto md:hidden">
+                {workspace.history.slice(0, 12).map((h) => (
+                  <div key={h.id} className="px-4 py-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-white">{h.profile_name}</span>
+                      <span
+                        className={`font-[family-name:var(--font-mono)] text-[10px] font-semibold ${
+                          h.status === "Success" ? "text-emerald-400" : "text-rose-400"
+                        }`}
+                      >
+                        {h.status.toUpperCase()}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex items-center justify-between gap-2 font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
+                      <span>
+                        {h.region} · {h.timestamp.replace("T", " ").slice(0, 16)}
+                      </span>
+                      {h.tx_hash ? (
+                        <a
+                          href={`https://bscscan.com/tx/${h.tx_hash}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-zinc-300 underline decoration-white/25 hover:text-white"
+                        >
+                          {shortAddr(h.tx_hash)} <ExternalLink className="h-3 w-3" />
+                        </a>
+                      ) : (
+                        <span className="truncate text-rose-300">{h.error || "—"}</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Activity Table */}
+              <div className="sassy-scroll hidden max-h-52 overflow-auto md:block">
                 <table className="w-full text-left text-xs">
                   <thead className="sticky top-0 border-b border-white/10 bg-[#080808] font-[family-name:var(--font-mono)] text-[10px] uppercase text-zinc-500">
                     <tr>
@@ -666,12 +898,12 @@ function MetricCell({
   hint: string;
 }) {
   return (
-    <div className="px-4 py-3">
+    <div className="bg-[#050505]/95 px-4 py-3">
       <div className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
         {label}
       </div>
-      <div className="mt-1 flex items-baseline gap-2">
-        <span className="text-lg font-bold text-white">{value}</span>
+      <div className="mt-1 flex flex-wrap items-baseline gap-1.5 sm:gap-2">
+        <span className="text-base font-bold text-white sm:text-lg">{value}</span>
         <span className="text-[11px] text-zinc-500">{hint}</span>
       </div>
     </div>
