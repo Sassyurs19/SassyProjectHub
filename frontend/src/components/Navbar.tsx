@@ -10,6 +10,7 @@ import {
   Clock,
   FolderKanban,
   History,
+  LayoutGrid,
   LogOut,
   UserCircle2,
 } from "lucide-react";
@@ -21,6 +22,7 @@ const NAV_ITEMS = [
   { href: "/projects", label: "Projects", icon: FolderKanban },
   { href: "/history", label: "History", icon: History },
   { href: "/analysis", label: "Analysis", icon: BarChart3 },
+  { href: "/more", label: "More", icon: LayoutGrid },
 ];
 
 export function Navbar({ user }: { user: UserProfile | null }) {
@@ -194,7 +196,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
           className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800/60 bg-black/90 backdrop-blur-xl md:hidden"
           style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
         >
-          <div className="mx-auto grid h-16 max-w-md grid-cols-3 items-center gap-1 px-3">
+          <div className="mx-auto grid h-16 max-w-md grid-cols-4 items-center gap-1 px-2">
             {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
               const active =
                 pathname === href ||

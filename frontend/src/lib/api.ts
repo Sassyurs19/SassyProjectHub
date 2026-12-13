@@ -391,6 +391,93 @@ export async function streamVerifyProject(
   );
 }
 
+export interface GasPlanItem {
+  profile_id: string;
+  profile_name: string;
+  address: string;
+  current_bnb: string;
+  send_bnb: string;
+}
+
+export interface GasPreviewResponse {
+  sender_address: string;
+  sender_balance_bnb: string;
+  gas_price_gwei: string;
+  total_with_address: number;
+  skipped_no_address: number;
+  already_funded_count: number;
+  pending_count: number;
+  total_send_bnb: string;
+  est_gas_bnb: string;
+  total_cost_bnb: string;
+  sufficient_balance: boolean;
+  already_funded: {
+    profile_id: string;
+    profile_name: string;
+    address: string;
+    current_bnb: string;
+  }[];
+  plan: GasPlanItem[];
+}
+
+export interface GasStreamEvent {
+  type: "start" | "progress" | "result" | "done" | "error";
+  index?: number;
+  total?: number;
+  sender?: string;
+  profile_id?: string;
+  profile_name?: string;
+  address?: string;
+  status?: string;
+  amount_bnb?: string;
+  new_balance_bnb?: string;
+  tx_hash?: string;
+  reason?: string;
+  error?: string;
+  sent?: number;
+  skipped?: number;
+  failed?: number;
+  total_sent_bnb?: string;
+  sender_balance_bnb?: string;
+  detail?: string;
+}
+
+export function previewShuffledGas(payload: {
+  project_slug: string;
+  funding_private_key: string;
+  min_bnb: string;
+  max_bnb: string;
+  skip_above_bnb: string;
+  profile_ids?: string[] | null;
+}) {
+  return apiFetch<GasPreviewResponse>("/api/tools/gas-preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function streamSendGas(
+  payload: {
+    project_slug: string;
+    funding_private_key: string;
+    plan?: GasPlanItem[] | null;
+    min_bnb: string;
+    max_bnb: string;
+    skip_above_bnb: string;
+    min_delay: number;
+    max_delay: number;
+    profile_ids?: string[] | null;
+  },
+  onEvent: (event: GasStreamEvent) => void
+) {
+  return streamSsePost(
+    "/api/tools/gas-send",
+    payload as unknown as Record<string, unknown>,
+    onEvent as unknown as (event: BuzzEvent) => void
+  );
+}
+
 export function getUtcResetCountdown(): string {
   const now = new Date();
   const nextMidnight = Date.UTC(

@@ -13,6 +13,10 @@ from web3 import Web3
 
 from adapters import get_adapter
 from adapters.four_d_labs import find_today_onchain_checkins
+from adapters.gas_distributor import (
+    build_shuffled_gas_plan,
+    stream_shuffled_gas_transfers,
+)
 from auth import AuthUser, require_allowed_user
 from config import get_settings
 from store import (
@@ -97,6 +101,34 @@ class BuzzRequest(BaseModel):
     profile_id: str | None = None
     profile_ids: list[str] | None = None
     region: str | None = None
+
+
+class GasPreviewRequest(BaseModel):
+    project_slug: str = "4dlabs"
+    funding_private_key: str = Field(..., min_length=16)
+    min_bnb: str = "0.00010"
+    max_bnb: str = "0.00018"
+    skip_above_bnb: str = "0.00008"
+    profile_ids: list[str] | None = None
+
+
+class GasPlanItem(BaseModel):
+    profile_id: str = ""
+    profile_name: str = ""
+    address: str
+    send_bnb: str
+
+
+class GasSendRequest(BaseModel):
+    project_slug: str = "4dlabs"
+    funding_private_key: str = Field(..., min_length=16)
+    plan: list[GasPlanItem] | None = None
+    min_bnb: str = "0.00010"
+    max_bnb: str = "0.00018"
+    skip_above_bnb: str = "0.00008"
+    min_delay: float = 1.0
+    max_delay: float = 2.5
+    profile_ids: list[str] | None = None
 
 
 @app.get("/health")
@@ -736,6 +768,69 @@ def api_buzz_project(
         )
     )
     return {"events": events}
+
+
+@app.post("/api/tools/gas-preview")
+def api_gas_preview(
+    body: GasPreviewRequest,
+    user: AuthUser = Depends(require_allowed_user),
+) -> dict[str, Any]:
+    try:
+        workspace = get_project_workspace(user.uid, body.project_slug)
+        return build_shuffled_gas_plan(
+            accounts=workspace["accounts"],
+            funding_private_key=body.funding_private_key,
+            min_bnb_str=body.min_bnb,
+            max_bnb_str=body.max_bnb,
+            skip_above_str=body.skip_above_bnb,
+            target_profile_ids=body.profile_ids,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/tools/gas-send")
+def api_gas_send(
+    body: GasSendRequest,
+    user: AuthUser = Depends(require_allowed_user),
+):
+    try:
+        workspace = get_project_workspace(user.uid, body.project_slug)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    if body.plan:
+        plan_items = [item.model_dump() for item in body.plan]
+    else:
+        try:
+            preview = build_shuffled_gas_plan(
+                accounts=workspace["accounts"],
+                funding_private_key=body.funding_private_key,
+                min_bnb_str=body.min_bnb,
+                max_bnb_str=body.max_bnb,
+                skip_above_str=body.skip_above_bnb,
+                target_profile_ids=body.profile_ids,
+            )
+            plan_items = preview["plan"]
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    def event_stream():
+        try:
+            for event in stream_shuffled_gas_transfers(
+                funding_private_key=body.funding_private_key,
+                plan=plan_items,
+                skip_above_str=body.skip_above_bnb,
+                min_delay=body.min_delay,
+                max_delay=body.max_delay,
+            ):
+                yield f"data: {json.dumps(event)}\n\n"
+        except Exception as exc:
+            yield f"data: {json.dumps({'type': 'error', 'detail': str(exc)})}\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 
 @app.post("/api/cron/reminders")
