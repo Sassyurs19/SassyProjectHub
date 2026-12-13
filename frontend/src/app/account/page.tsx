@@ -1,0 +1,216 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { onAuthStateChanged, signOut } from "firebase/auth";
+import {
+  ArrowRight,
+  CheckCircle2,
+  KeyRound,
+  LogOut,
+  Mail,
+  ShieldCheck,
+  Trophy,
+  UserCircle2,
+} from "lucide-react";
+
+import { LoadingScreen } from "@/components/LoadingScreen";
+import { Navbar } from "@/components/Navbar";
+import {
+  AnalysisOverview,
+  fetchAnalysis,
+  fetchMe,
+  UserProfile,
+} from "@/lib/api";
+import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
+
+export default function UserAccountPage() {
+  const router = useRouter();
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [analysis, setAnalysis] = useState<AnalysisOverview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const [me, overview] = await Promise.all([fetchMe(), fetchAnalysis()]);
+    setUser(me);
+    setAnalysis(overview);
+  }, []);
+
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      router.replace("/");
+      return;
+    }
+    const auth = getFirebaseAuth();
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser) {
+        router.replace("/");
+        return;
+      }
+      try {
+        await load();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load user profile.");
+      } finally {
+        setLoading(false);
+      }
+    });
+    return () => unsub();
+  }, [load, router]);
+
+  async function handleSignOut() {
+    await signOut(getFirebaseAuth());
+    router.replace("/");
+  }
+
+  if (loading) {
+    return <LoadingScreen title="SASSYPROJECT HUB" subtitle="LOADING USER PROFILE..." />;
+  }
+
+  const kpis = analysis?.kpis;
+
+  return (
+    <div className="min-h-screen">
+      <Navbar user={user} />
+
+      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-white">User Profile</h1>
+            <p className="text-sm text-zinc-400">
+              Main Google operator identity, vault security posture, and workspace totals.
+            </p>
+          </div>
+          <button
+            onClick={handleSignOut}
+            className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-zinc-950 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Sign Out
+          </button>
+        </div>
+
+        {error && (
+          <div className="mb-6 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-300">
+            {error}
+          </div>
+        )}
+
+        {user && (
+          <div className="space-y-6">
+            {/* Main Operator Card */}
+            <section className="rounded-2xl border border-white/15 bg-[#050505] p-6">
+              <div className="flex flex-wrap items-center justify-between gap-6">
+                <div className="flex items-center gap-4">
+                  {user.picture ? (
+                    <img
+                      src={user.picture}
+                      alt={user.name}
+                      className="h-16 w-16 rounded-2xl border border-white/25 object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/20 bg-black text-white">
+                      <UserCircle2 className="h-8 w-8" />
+                    </div>
+                  )}
+                  <div>
+                    <div className="flex items-center gap-2.5">
+                      <h2 className="text-xl font-bold text-white">{user.name}</h2>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold text-emerald-300">
+                        <CheckCircle2 className="h-3 w-3" /> VERIFIED GOOGLE
+                      </span>
+                    </div>
+                    <div className="mt-1 flex items-center gap-2 text-xs text-zinc-300">
+                      <Mail className="h-3.5 w-3.5 text-zinc-500" />
+                      {user.email}
+                    </div>
+                    <div className="mt-1 font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">
+                      UID: {user.uid}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
+                  <Link
+                    href="/projects"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
+                  >
+                    Open Projects <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              </div>
+            </section>
+
+            {/* Account Metrics */}
+            {kpis && (
+              <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <MetricTile label="Projects Owned" value={String(kpis.total_projects)} />
+                <MetricTile label="Chrome Profiles" value={String(kpis.total_profiles)} />
+                <MetricTile
+                  label="Encrypted Keys"
+                  value={`${kpis.keys_configured} / ${kpis.total_profiles}`}
+                />
+                <MetricTile
+                  label="Total Score"
+                  value={`${kpis.total_score} pts`}
+                  icon={<Trophy className="h-4 w-4 text-emerald-400" />}
+                />
+              </section>
+            )}
+
+            {/* Security Architecture Card */}
+            <section className="grid gap-4 md:grid-cols-2">
+              <div className="rounded-2xl border border-white/15 bg-[#050505] p-5">
+                <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-white">
+                  <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                  <span>Workspace Isolation</span>
+                </div>
+                <p className="text-xs leading-relaxed text-zinc-400">
+                  All your projects, Chrome profiles, socials, wallet addresses, and history are
+                  strictly scoped to your Firebase UID (<code className="text-zinc-200">{user.uid.slice(0, 10)}...</code>).
+                  Other signed-in users cannot view or access any of your accounts.
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/15 bg-[#050505] p-5">
+                <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-white">
+                  <KeyRound className="h-4 w-4 text-white" />
+                  <span>Write-Only Private Key Vault</span>
+                </div>
+                <p className="text-xs leading-relaxed text-zinc-400">
+                  Private keys entered inside any project&apos;s profile drawer are encrypted with
+                  HKDF + AES-256-GCM before saving to Firestore and are decrypted only in backend
+                  memory during a Buzz execution.
+                </p>
+              </div>
+            </section>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function MetricTile({
+  label,
+  value,
+  icon,
+}: {
+  label: string;
+  value: string;
+  icon?: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-2xl border border-white/10 bg-[#050505] p-4">
+      <div className="flex items-center justify-between font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
+        <span>{label}</span>
+        {icon}
+      </div>
+      <div className="mt-2 font-[family-name:var(--font-mono)] text-2xl font-bold text-white">
+        {value}
+      </div>
+    </div>
+  );
+}

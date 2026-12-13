@@ -1,0 +1,241 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { onAuthStateChanged } from "firebase/auth";
+import { CheckCircle2, KeyRound, Plus, Search, Users } from "lucide-react";
+
+import { ImportCsvModal } from "@/components/ImportCsvModal";
+import { LoadingScreen } from "@/components/LoadingScreen";
+import { Navbar } from "@/components/Navbar";
+import { ProfileDrawer } from "@/components/ProfileDrawer";
+import {
+  AccountRow,
+  fetchAllProfiles,
+  fetchMe,
+  GlobalProfileRow,
+  UserProfile,
+} from "@/lib/api";
+import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
+
+function shortAddr(addr: string) {
+  if (!addr) return "-";
+  if (addr.length <= 14) return addr;
+  return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
+}
+
+export default function ProfilesPage() {
+  const router = useRouter();
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [profiles, setProfiles] = useState<GlobalProfileRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+
+  const reload = useCallback(async () => {
+    const [me, res] = await Promise.all([fetchMe(), fetchAllProfiles()]);
+    setUser(me);
+    setProfiles(res.profiles);
+  }, []);
+
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      router.replace("/");
+      return;
+    }
+    const auth = getFirebaseAuth();
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser) {
+        router.replace("/");
+        return;
+      }
+      try {
+        await reload();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load profiles.");
+      } finally {
+        setLoading(false);
+      }
+    });
+    return () => unsub();
+  }, [reload, router]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return profiles;
+    return profiles.filter(
+      (p) =>
+        p.profile_name.toLowerCase().includes(q) ||
+        p.chrome_dir.toLowerCase().includes(q) ||
+        p.email.toLowerCase().includes(q) ||
+        p.discord_name.toLowerCase().includes(q) ||
+        p.twitter_name.toLowerCase().includes(q) ||
+        p.metamask_address.toLowerCase().includes(q) ||
+        p.phantom_address.toLowerCase().includes(q)
+    );
+  }, [profiles, search]);
+
+  const selectedDrawerRow: AccountRow | null = useMemo(() => {
+    const found = profiles.find((p) => p.id === selectedId);
+    if (!found) return null;
+    return {
+      ...found,
+      enabled: true,
+      streak: found.max_streak,
+      last_checkin_date: "",
+      last_checkin_at: "",
+      last_tx_hash: "",
+      last_status: found.checked_in_today ? "Success" : "Pending",
+      last_error: "",
+      region: "ASN",
+    };
+  }, [profiles, selectedId]);
+
+  if (loading) {
+    return <LoadingScreen title="SASSYPROJECT HUB" subtitle="LOADING PROFILES..." />;
+  }
+
+  return (
+    <div className="min-h-screen">
+      <Navbar user={user} />
+
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-white">Profiles Directory</h1>
+            <p className="text-sm text-zinc-400">
+              All Chrome profiles, socials, MetaMask &amp; Phantom IDs, and encrypted private keys.
+            </p>
+          </div>
+
+          <button
+            onClick={() => setModalOpen(true)}
+            className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-black transition hover:bg-zinc-200"
+          >
+            <Plus className="h-4 w-4" />
+            Import CSV / Add Manual
+          </button>
+        </div>
+
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-4 font-[family-name:var(--font-mono)] text-xs text-zinc-400">
+            <span className="inline-flex items-center gap-1.5 text-white">
+              <Users className="h-4 w-4" /> {profiles.length} Profiles
+            </span>
+            <span>
+              {profiles.filter((p) => p.has_private_key).length} Keys Saved
+            </span>
+          </div>
+
+          <div className="relative w-full sm:w-80">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-zinc-500" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search profile, email, Discord, X, 0x..."
+              className="w-full rounded-xl border border-white/15 bg-black py-2 pl-9 pr-3 text-xs text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {error && (
+          <div className="mb-5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-300">
+            {error}
+          </div>
+        )}
+
+        {filtered.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-white/15 bg-[#050505] py-14 text-center">
+            <p className="text-sm text-white">No profiles saved yet.</p>
+            <p className="mt-1 text-xs text-zinc-400">
+              Click <strong>Import CSV / Add Manual</strong> above to add profiles with or without
+              a CSV.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#050505]">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-white/10 bg-zinc-950 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-400">
+                  <tr>
+                    <th className="px-4 py-3">Profile</th>
+                    <th className="px-4 py-3">Email</th>
+                    <th className="px-4 py-3">Discord / Twitter</th>
+                    <th className="px-4 py-3">MetaMask / Phantom</th>
+                    <th className="px-4 py-3">Vault Key</th>
+                    <th className="px-4 py-3">Today</th>
+                    <th className="px-4 py-3 text-right">Total Score</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/10">
+                  {filtered.map((prof) => (
+                    <tr
+                      key={prof.id}
+                      onClick={() => setSelectedId(prof.id)}
+                      className="cursor-pointer transition hover:bg-white/[0.04]"
+                    >
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-white">{prof.profile_name}</div>
+                        <div className="font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">
+                          {prof.chrome_dir || "-"}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-zinc-300">{prof.email || "-"}</td>
+                      <td className="px-4 py-3">
+                        <div className="text-zinc-200">{prof.discord_name || "-"}</div>
+                        <div className="text-[11px] text-zinc-500">{prof.twitter_name || "-"}</div>
+                      </td>
+                      <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-[11px]">
+                        <div className="text-zinc-200">{shortAddr(prof.metamask_address)}</div>
+                        <div className="text-zinc-500">{shortAddr(prof.phantom_address)}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        {prof.has_private_key ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold text-emerald-300">
+                            <KeyRound className="h-3 w-3" /> SAVED
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] text-amber-300">
+                            MISSING
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        {prof.checked_in_today ? (
+                          <span className="inline-flex items-center gap-1 text-emerald-400">
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Done
+                          </span>
+                        ) : (
+                          <span className="text-zinc-500">Pending</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right font-[family-name:var(--font-mono)] font-semibold text-white">
+                        {prof.total_score} pts
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </main>
+
+      <ProfileDrawer
+        account={selectedDrawerRow}
+        projectName="All Enrolled Projects"
+        onClose={() => setSelectedId(null)}
+        onSaved={reload}
+      />
+
+      <ImportCsvModal
+        slug="4dlabs"
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        onImported={reload}
+      />
+    </div>
+  );
+}

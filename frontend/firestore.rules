@@ -1,0 +1,19 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAllowedUser(userId) {
+      return request.auth != null
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+      // To restrict to specific Gmail accounts, add:
+      // && request.auth.token.email in ["you@gmail.com", "friend1@gmail.com", "friend2@gmail.com"];
+    }
+
+    // All writes go through the FastAPI Admin SDK backend;
+    // client reads are strictly isolated to each verified user's own tree.
+    match /users/{userId}/{document=**} {
+      allow read: if isAllowedUser(userId);
+      allow write: if false;
+    }
+  }
+}

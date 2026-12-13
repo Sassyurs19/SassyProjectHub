@@ -1,0 +1,35 @@
+import type { Metadata } from "next";
+import { RenderHeroBackground } from "@/components/RenderHeroBackground";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "SassyProject Hub",
+  description:
+    "Black & white Web3 project management suite for Chrome profiles, hidden key vaults, daily Buzz check-ins, analytics, and history.",
+  icons: {
+    icon: "/logo.png",
+  },
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en" className="dark">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body className="min-h-screen bg-black text-white antialiased selection:bg-white selection:text-black">
+        <RenderHeroBackground />
+        <div className="relative z-10 min-h-screen">{children}</div>
+      </body>
+    </html>
+  );
+}
