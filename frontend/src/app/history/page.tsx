@@ -143,7 +143,7 @@ export default function HistoryPage() {
           <button
             onClick={exportCsv}
             disabled={filtered.length === 0}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-zinc-950 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/10 disabled:opacity-40 sm:w-auto"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-800/60 bg-zinc-950 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-zinc-900/60 disabled:opacity-40 sm:w-auto"
           >
             <Download className="h-4 w-4" />
             Export CSV ({filtered.length})
@@ -160,7 +160,7 @@ export default function HistoryPage() {
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                   statusFilter === s
                     ? "bg-white text-black"
-                    : "border border-white/10 bg-zinc-950 text-zinc-400 hover:text-white"
+                    : "border border-zinc-800/60 bg-zinc-950 text-zinc-400 hover:text-white"
                 }`}
               >
                 {s === "all" ? `All (${rows.length})` : s}
@@ -170,7 +170,7 @@ export default function HistoryPage() {
             <select
               value={projectFilter}
               onChange={(e) => setProjectFilter(e.target.value)}
-              className="ml-auto rounded-lg border border-white/15 bg-black px-3 py-1.5 text-xs text-white focus:border-white focus:outline-none sm:ml-0"
+              className="ml-auto rounded-lg border border-zinc-800/60 bg-black px-3 py-1.5 text-xs text-white focus:border-zinc-800/60 focus:outline-none sm:ml-0"
             >
               <option value="all">All Projects</option>
               {projects.map((p) => (
@@ -187,7 +187,7 @@ export default function HistoryPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search profile, tx, 0x..."
-              className="w-full rounded-xl border border-white/15 bg-black py-2 pl-9 pr-3 text-xs text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
+              className="w-full rounded-xl border border-zinc-800/60 bg-black py-2 pl-9 pr-3 text-xs text-white placeholder:text-zinc-500 focus:border-zinc-800/60 focus:outline-none"
             />
           </div>
         </div>
@@ -199,7 +199,7 @@ export default function HistoryPage() {
         )}
 
         {filtered.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-white/15 bg-[#050505] py-14 text-center text-sm text-zinc-400">
+          <div className="rounded-2xl border border-dashed border-zinc-800/60 bg-[#050505] py-14 text-center text-sm text-zinc-400">
             No check-in history matches your filters yet.
           </div>
         ) : (
@@ -209,7 +209,7 @@ export default function HistoryPage() {
               {filtered.map((item) => (
                 <div
                   key={`${item.project_slug}-${item.id}`}
-                  className="rounded-2xl border border-white/12 bg-[#050505]/90 p-4 backdrop-blur-sm"
+                  className="rounded-2xl border border-zinc-800/60 bg-[#050505]/90 p-4 backdrop-blur-sm"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -237,7 +237,7 @@ export default function HistoryPage() {
                     </div>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/[0.08] pt-2.5 font-[family-name:var(--font-mono)] text-[10px] text-zinc-400">
+                  <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-zinc-800/60] pt-2.5 font-[family-name:var(--font-mono)] text-[10px] text-zinc-400">
                     <span className="text-zinc-200">{item.project_name}</span>
                     <span>·</span>
                     <span>{item.region}</span>
@@ -257,7 +257,7 @@ export default function HistoryPage() {
                         href={`https://bscscan.com/tx/${item.tx_hash}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-black px-2.5 py-1.5 font-[family-name:var(--font-mono)] text-[11px] text-zinc-200 hover:border-white/35 hover:text-white"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800/60 bg-black px-2.5 py-1.5 font-[family-name:var(--font-mono)] text-[11px] text-zinc-200 hover:border-zinc-800/60 hover:text-white"
                       >
                         BscScan: {shortAddr(item.tx_hash)} <ExternalLink className="h-3 w-3" />
                       </a>
@@ -272,10 +272,10 @@ export default function HistoryPage() {
             </div>
 
             {/* Desktop Table */}
-            <div className="hidden overflow-hidden rounded-2xl border border-white/15 bg-[#050505] md:block">
+            <div className="hidden overflow-hidden rounded-2xl border border-zinc-800/60 bg-[#050505] md:block">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-white/10 bg-zinc-950 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-400">
+                  <thead className="border-b border-zinc-800/60 bg-zinc-950 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-400">
                     <tr>
                       <th className="px-4 py-3">Timestamp (UTC)</th>
                       <th className="px-4 py-3">Project</th>
@@ -287,9 +287,9 @@ export default function HistoryPage() {
                       <th className="px-4 py-3">Transaction / Error</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/10">
+                  <tbody className="divide-y divide-zinc-900/80">
                     {filtered.map((item) => (
-                      <tr key={`${item.project_slug}-${item.id}`} className="hover:bg-white/[0.03]">
+                      <tr key={`${item.project_slug}-${item.id}`} className="hover:bg-zinc-900/80]">
                         <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
                           {item.timestamp.replace("T", " ").slice(0, 19)}
                         </td>
@@ -326,7 +326,7 @@ export default function HistoryPage() {
                               href={`https://bscscan.com/tx/${item.tx_hash}`}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 font-[family-name:var(--font-mono)] text-[11px] text-zinc-300 underline decoration-white/30 hover:text-white"
+                              className="inline-flex items-center gap-1 font-[family-name:var(--font-mono)] text-[11px] text-zinc-300 underline decoration-zinc-600 hover:text-white"
                             >
                               {shortAddr(item.tx_hash)} <ExternalLink className="h-3 w-3" />
                             </a>

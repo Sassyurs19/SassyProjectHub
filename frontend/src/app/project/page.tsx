@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
@@ -70,6 +70,14 @@ function ProjectWorkspaceInner() {
     total: 0,
   });
   const [buzzLogs, setBuzzLogs] = useState<string[]>([]);
+  const logContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = logContainerRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [buzzLogs]);
 
   const reload = useCallback(async () => {
     const [me, ws] = await Promise.all([fetchMe(), fetchWorkspace(slug)]);
@@ -290,13 +298,13 @@ function ProjectWorkspaceInner() {
           <div className="flex items-center gap-3">
             <Link
               href="/projects"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-zinc-400 transition hover:border-white/25 hover:text-white"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-800/60 bg-white/[0.03] text-zinc-400 transition hover:border-zinc-800/60 hover:text-white"
               title="Back to Projects"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
             {slug === "4dlabs" && (
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-black p-1.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-zinc-800/60 bg-black p-1.5">
                 <img
                   src="/4dlabs-logo.png"
                   alt={project?.name || "4DLabs"}
@@ -321,7 +329,7 @@ function ProjectWorkspaceInner() {
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
             <button
               onClick={() => setImportOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:border-white/30 hover:bg-white/[0.07]"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-800/60 bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:border-zinc-800/60 hover:bg-zinc-900/80]"
             >
               <Plus className="h-3.5 w-3.5" />
               Import / Add
@@ -331,7 +339,7 @@ function ProjectWorkspaceInner() {
               value={region}
               onChange={(e) => setRegion(e.target.value)}
               disabled={buzzingAll || verifyingAll}
-              className="rounded-lg border border-white/15 bg-black/80 px-2.5 py-2 font-[family-name:var(--font-mono)] text-xs text-zinc-200 focus:border-white focus:outline-none"
+              className="rounded-lg border border-zinc-800/60 bg-black/80 px-2.5 py-2 font-[family-name:var(--font-mono)] text-xs text-zinc-200 focus:border-zinc-800/60 focus:outline-none"
             >
               {REGIONS.map((r) => (
                 <option key={r.code} value={r.code}>
@@ -344,7 +352,7 @@ function ProjectWorkspaceInner() {
               <button
                 onClick={() => runVerify(checkedIds.size > 0)}
                 disabled={buzzingAll || verifyingAll || accounts.length === 0}
-                className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-white transition hover:border-white/35 hover:bg-white/[0.09] disabled:cursor-not-allowed disabled:opacity-35 sm:col-span-1"
+                className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-800/60 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-white transition hover:border-zinc-800/60 hover:bg-zinc-900/80] disabled:cursor-not-allowed disabled:opacity-35 sm:col-span-1"
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
                 {verifyingAll
@@ -359,7 +367,7 @@ function ProjectWorkspaceInner() {
               <button
                 onClick={() => runBuzz({ selectedOnly: true })}
                 disabled={buzzingAll || verifyingAll}
-                className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/20 disabled:opacity-40 sm:col-span-1"
+                className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-800/60 bg-zinc-900/60 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-40 sm:col-span-1"
               >
                 <Zap className="h-3.5 w-3.5" />
                 Buzz Selected ({checkedIds.size})
@@ -385,7 +393,7 @@ function ProjectWorkspaceInner() {
 
         {/* Compact Unified Metrics Strip */}
         {project && (
-          <div className="mb-5 grid grid-cols-2 gap-[1px] overflow-hidden rounded-xl border border-white/10 bg-white/10 backdrop-blur-sm sm:grid-cols-4">
+          <div className="mb-5 grid grid-cols-2 gap-[1px] overflow-hidden rounded-xl border border-zinc-800/60 bg-zinc-900/60 backdrop-blur-sm sm:grid-cols-4">
             <MetricCell
               label="Profiles"
               value={String(project.total_accounts)}
@@ -413,38 +421,91 @@ function ProjectWorkspaceInner() {
           </div>
         )}
 
-        {/* Live Buzz / Verify Stream */}
-        {(buzzingAll || verifyingAll || buzzLogs.length > 0) && (
-          <div className="mb-5 rounded-xl border border-white/15 bg-[#050505]/90 p-4 backdrop-blur-sm">
-            <div className="mb-2 flex items-center justify-between font-[family-name:var(--font-mono)] text-[10px] text-zinc-400">
-              <span className="inline-flex items-center gap-1.5 text-white">
-                <Terminal className="h-3 w-3" /> BUZZ STREAM
-              </span>
-              <div className="flex items-center gap-3">
-                <span>{pct}%</span>
-                {!buzzingAll && !verifyingAll && (
-                  <button
-                    onClick={() => setBuzzLogs([])}
-                    className="text-zinc-500 hover:text-white"
-                  >
-                    CLEAR
-                  </button>
-                )}
-              </div>
-            </div>
-            <div className="mb-2.5 h-1 overflow-hidden rounded-full bg-zinc-900">
-              <div
-                className="h-full rounded-full bg-white transition-all duration-300"
-                style={{ width: `${pct}%` }}
+        {/* Buzz Screen (Always Visible, Scrolling Non-Clickable Logs) */}
+        <section className="mb-5 rounded-2xl bg-[#070708]/90 p-4 backdrop-blur-sm">
+          <div className="mb-2.5 flex items-center justify-between font-[family-name:var(--font-mono)] text-[10px] text-zinc-400">
+            <span className="inline-flex items-center gap-2 text-zinc-200">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  buzzingAll || verifyingAll
+                    ? "animate-pulse bg-emerald-400"
+                    : buzzLogs.length > 0
+                    ? "bg-emerald-400"
+                    : "bg-zinc-500"
+                }`}
               />
-            </div>
-            <div className="sassy-scroll max-h-28 overflow-y-auto font-[family-name:var(--font-mono)] text-[11px] leading-relaxed text-zinc-300">
-              {buzzLogs.map((line, i) => (
-                <div key={i}>{line}</div>
-              ))}
+              <Terminal className="h-3.5 w-3.5 text-zinc-300" />
+              <span className="font-semibold tracking-wider text-white">BUZZ SCREEN</span>
+              <span className="rounded bg-zinc-900 px-1.5 py-0.5 text-[9px] text-zinc-400">
+                {buzzingAll
+                  ? "BUZZING"
+                  : verifyingAll
+                  ? "VERIFYING"
+                  : buzzLogs.length > 0
+                  ? "LOGGED"
+                  : "STANDBY"}
+              </span>
+            </span>
+            <div className="flex items-center gap-3">
+              <span>{buzzingAll || verifyingAll ? `${pct}%` : `${region}`}</span>
+              {!buzzingAll && !verifyingAll && buzzLogs.length > 0 && (
+                <button
+                  onClick={() => setBuzzLogs([])}
+                  className="text-zinc-500 transition hover:text-zinc-200"
+                >
+                  CLEAR
+                </button>
+              )}
             </div>
           </div>
-        )}
+
+          <div className="mb-2.5 h-1 overflow-hidden rounded-full bg-zinc-900">
+            <div
+              className="h-full rounded-full bg-zinc-300 transition-all duration-300"
+              style={{ width: `${buzzingAll || verifyingAll ? pct : buzzLogs.length > 0 ? 100 : 0}%` }}
+            />
+          </div>
+
+          <div
+            ref={logContainerRef}
+            className="sassy-scroll h-36 overflow-y-auto rounded-xl bg-black/80 p-3 font-[family-name:var(--font-mono)] text-[11px] leading-relaxed"
+          >
+            <div className="pointer-events-none select-none space-y-1 text-zinc-300">
+              {buzzLogs.length === 0 ? (
+                <>
+                  <div className="text-zinc-400">
+                    [SYSTEM] Buzz Screen online · Region: {region} · 4DLabs Duplicate Guard: ACTIVE
+                  </div>
+                  <div className="text-zinc-500">
+                    [STATUS] Ready (0x + Key): {readyToBuzzCount} · Done today:{" "}
+                    {project?.checked_in_today || 0}/{project?.total_accounts || 0} · Missing
+                    0x/Key: {unreadyCount}
+                  </div>
+                  <div className="text-zinc-500">
+                    [GUIDE] Logs stream here live during Verify 4DLabs and Buzz execution.
+                  </div>
+                </>
+              ) : (
+                buzzLogs.map((line, i) => (
+                  <div
+                    key={i}
+                    className={
+                      line.includes("FAILED") || line.startsWith("!")
+                        ? "text-rose-300"
+                        : line.includes("SUCCESS") || line.includes("DONE TODAY") || line.startsWith("✓")
+                        ? "text-emerald-300"
+                        : line.includes("SKIPPED")
+                        ? "text-zinc-400"
+                        : "text-zinc-200"
+                    }
+                  >
+                    {line}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </section>
 
         {error && (
           <div className="mb-5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-300">
@@ -453,9 +514,9 @@ function ProjectWorkspaceInner() {
         )}
 
         {/* Unified Profiles Card (Integrated Toolbar + Boxed Scrollable Table) */}
-        <section className="overflow-hidden rounded-2xl border border-white/12 bg-[#050505]/85 backdrop-blur-sm">
+        <section className="overflow-hidden rounded-2xl border border-zinc-800/60 bg-[#050505]/85 backdrop-blur-sm">
           {/* Integrated Filter & Search Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/60 px-4 py-3">
             <div className="flex flex-wrap items-center gap-1">
               {(
                 [
@@ -470,8 +531,8 @@ function ProjectWorkspaceInner() {
                   onClick={() => setFilter(key)}
                   className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                     filter === key
-                      ? "bg-white/15 text-white"
-                      : "text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200"
+                      ? "bg-zinc-900 text-white"
+                      : "text-zinc-400 hover:bg-zinc-900/80] hover:text-zinc-200"
                   }`}
                 >
                   {label}
@@ -485,7 +546,7 @@ function ProjectWorkspaceInner() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Filter profiles, email, 0x..."
-                className="w-full rounded-lg border border-white/10 bg-black/70 py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-zinc-500 focus:border-white/40 focus:outline-none"
+                className="w-full rounded-lg border border-zinc-800/60 bg-black/70 py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-zinc-500 focus:border-zinc-800/60 focus:outline-none"
               />
             </div>
           </div>
@@ -502,7 +563,7 @@ function ProjectWorkspaceInner() {
             <>
               {/* Mobile Boxed Scrollable List */}
               <div className="md:hidden">
-                <div className="flex items-center justify-between border-b border-white/10 bg-[#080808] px-4 py-2 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
+                <div className="flex items-center justify-between border-b border-zinc-800/60 bg-[#080808] px-4 py-2 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
                   <label className="inline-flex items-center gap-2 text-zinc-400">
                     <input
                       type="checkbox"
@@ -511,19 +572,19 @@ function ProjectWorkspaceInner() {
                         filteredAccounts.every((a) => checkedIds.has(a.id))
                       }
                       onChange={toggleAllVisible}
-                      className="h-3.5 w-3.5 rounded border-white/30 bg-black accent-white"
+                      className="h-3.5 w-3.5 rounded border-zinc-800/60 bg-black accent-white"
                     />
                     Select All ({filteredAccounts.length})
                   </label>
                   <span>Tap row for vault</span>
                 </div>
 
-                <div className="sassy-scroll max-h-[460px] divide-y divide-white/[0.07] overflow-y-auto">
+                <div className="sassy-scroll max-h-[460px] divide-y divide-zinc-900/80] overflow-y-auto">
                   {filteredAccounts.map((acct) => (
                     <div
                       key={acct.id}
                       onClick={() => setSelectedId(acct.id)}
-                      className="flex cursor-pointer items-start gap-3 px-4 py-3 active:bg-white/[0.05]"
+                      className="flex cursor-pointer items-start gap-3 px-4 py-3 active:bg-zinc-900/80]"
                     >
                       <div
                         className="pt-0.5"
@@ -536,7 +597,7 @@ function ProjectWorkspaceInner() {
                           type="checkbox"
                           checked={checkedIds.has(acct.id)}
                           onChange={() => {}}
-                          className="h-4 w-4 rounded border-white/30 bg-black accent-white"
+                          className="h-4 w-4 rounded border-zinc-800/60 bg-black accent-white"
                         />
                       </div>
 
@@ -619,7 +680,7 @@ function ProjectWorkspaceInner() {
               {/* Desktop Boxed Scrollable Table */}
               <div className="sassy-scroll hidden max-h-[500px] overflow-auto md:block">
                 <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 z-10 border-b border-white/10 bg-[#080808] font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
+                  <thead className="sticky top-0 z-10 border-b border-zinc-800/60 bg-[#080808] font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
                     <tr>
                       <th className="w-10 px-4 py-2.5">
                         <input
@@ -629,7 +690,7 @@ function ProjectWorkspaceInner() {
                             filteredAccounts.every((a) => checkedIds.has(a.id))
                           }
                           onChange={toggleAllVisible}
-                          className="h-3.5 w-3.5 rounded border-white/30 bg-black accent-white"
+                          className="h-3.5 w-3.5 rounded border-zinc-800/60 bg-black accent-white"
                         />
                       </th>
                       <th className="px-4 py-2.5">Profile</th>
@@ -641,12 +702,12 @@ function ProjectWorkspaceInner() {
                       <th className="px-4 py-2.5 text-right">Score</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/[0.06]">
+                  <tbody className="divide-y divide-zinc-900/80]">
                     {filteredAccounts.map((acct) => (
                       <tr
                         key={acct.id}
                         onClick={() => setSelectedId(acct.id)}
-                        className="cursor-pointer transition hover:bg-white/[0.04]"
+                        className="cursor-pointer transition hover:bg-zinc-900/80]"
                       >
                         <td
                           className="px-4 py-2.5"
@@ -659,7 +720,7 @@ function ProjectWorkspaceInner() {
                             type="checkbox"
                             checked={checkedIds.has(acct.id)}
                             onChange={() => {}}
-                            className="h-3.5 w-3.5 rounded border-white/30 bg-black accent-white"
+                            className="h-3.5 w-3.5 rounded border-zinc-800/60 bg-black accent-white"
                           />
                         </td>
                         <td className="px-4 py-2.5 whitespace-nowrap">
@@ -766,9 +827,9 @@ function ProjectWorkspaceInner() {
                 Full History →
               </Link>
             </div>
-            <div className="overflow-hidden rounded-xl border border-white/10 bg-[#050505]/85 backdrop-blur-sm">
+            <div className="overflow-hidden rounded-xl border border-zinc-800/60 bg-[#050505]/85 backdrop-blur-sm">
               {/* Mobile Compact Activity Rows */}
-              <div className="sassy-scroll max-h-60 divide-y divide-white/[0.07] overflow-y-auto md:hidden">
+              <div className="sassy-scroll max-h-60 divide-y divide-zinc-900/80] overflow-y-auto md:hidden">
                 {workspace.history.slice(0, 12).map((h) => (
                   <div key={h.id} className="px-4 py-3 text-xs">
                     <div className="flex items-center justify-between gap-2">
@@ -790,7 +851,7 @@ function ProjectWorkspaceInner() {
                           href={`https://bscscan.com/tx/${h.tx_hash}`}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-zinc-300 underline decoration-white/25 hover:text-white"
+                          className="inline-flex items-center gap-1 text-zinc-300 underline decoration-zinc-600 hover:text-white"
                         >
                           {shortAddr(h.tx_hash)} <ExternalLink className="h-3 w-3" />
                         </a>
@@ -805,7 +866,7 @@ function ProjectWorkspaceInner() {
               {/* Desktop Activity Table */}
               <div className="sassy-scroll hidden max-h-52 overflow-auto md:block">
                 <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 border-b border-white/10 bg-[#080808] font-[family-name:var(--font-mono)] text-[10px] uppercase text-zinc-500">
+                  <thead className="sticky top-0 border-b border-zinc-800/60 bg-[#080808] font-[family-name:var(--font-mono)] text-[10px] uppercase text-zinc-500">
                     <tr>
                       <th className="px-4 py-2">Time (UTC)</th>
                       <th className="px-4 py-2">Profile</th>
@@ -814,7 +875,7 @@ function ProjectWorkspaceInner() {
                       <th className="px-4 py-2">Tx / Note</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/[0.06]">
+                  <tbody className="divide-y divide-zinc-900/80]">
                     {workspace.history.slice(0, 12).map((h) => (
                       <tr key={h.id}>
                         <td className="px-4 py-2 font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">
@@ -839,7 +900,7 @@ function ProjectWorkspaceInner() {
                               href={`https://bscscan.com/tx/${h.tx_hash}`}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 font-[family-name:var(--font-mono)] text-[11px] text-zinc-300 underline decoration-white/25 hover:text-white"
+                              className="inline-flex items-center gap-1 font-[family-name:var(--font-mono)] text-[11px] text-zinc-300 underline decoration-zinc-600 hover:text-white"
                             >
                               {shortAddr(h.tx_hash)} <ExternalLink className="h-3 w-3" />
                             </a>

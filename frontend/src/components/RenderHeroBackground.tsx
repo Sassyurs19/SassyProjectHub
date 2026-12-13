@@ -65,8 +65,8 @@ export function RenderHeroBackground() {
           const dy = n.y - m.y;
           const dist = Math.hypot(dx, dy);
           if (dist < 155) {
-            const lineAlpha = (1 - dist / 155) * 0.14;
-            ctx.strokeStyle = `rgba(255, 255, 255, ${lineAlpha.toFixed(3)})`;
+            const lineAlpha = (1 - dist / 155) * 0.08;
+            ctx.strokeStyle = `rgba(161, 161, 170, ${lineAlpha.toFixed(3)})`;
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(n.x, n.y);
@@ -97,18 +97,12 @@ export function RenderHeroBackground() {
 
   return (
     <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-black">
-      {/* Crisp Render architectural grid */}
-      <div className="bg-render-grid absolute inset-0" />
-      {/* Top radial white aura */}
-      <div className="absolute -top-48 left-1/2 h-[460px] w-[900px] -translate-x-1/2 rounded-full bg-white/[0.07] blur-3xl" />
-      {/* Subtle drifting horizontal light beams */}
-      <div className="animate-drift-beam absolute top-[28%] h-px w-80 bg-gradient-to-r from-transparent via-white/45 to-transparent" />
-      <div
-        className="animate-drift-beam absolute top-[64%] h-px w-96 bg-gradient-to-r from-transparent via-white/30 to-transparent"
-        style={{ animationDelay: "4.2s" }}
-      />
+      {/* Subtle Nothing dot-matrix background without white grid lines */}
+      <div className="bg-nothing-dots absolute inset-0 opacity-65" />
+      {/* Soft top ambient radial glow */}
+      <div className="absolute -top-48 left-1/2 h-[460px] w-[900px] -translate-x-1/2 rounded-full bg-zinc-400/[0.04] blur-3xl" />
       {/* Floating connected geometric node canvas */}
-      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full opacity-80" />
+      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full opacity-70" />
     </div>
   );
 }

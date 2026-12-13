@@ -112,7 +112,7 @@ export default function ProjectsHubPage() {
         </div>
 
         {/* Sleek Unified Hairline Strip */}
-        <div className="mb-6 grid grid-cols-2 gap-[1px] overflow-hidden rounded-xl border border-white/10 bg-white/10 backdrop-blur-sm sm:grid-cols-4">
+        <div className="mb-6 grid grid-cols-2 gap-[1px] overflow-hidden rounded-xl border border-zinc-800/60 bg-zinc-900/60 backdrop-blur-sm sm:grid-cols-4">
           <SummaryCell
             label="Daily Reminder"
             value={totalPendingAll > 0 ? `${totalPendingAll} pending` : "All caught up"}
@@ -127,7 +127,7 @@ export default function ProjectsHubPage() {
         </div>
 
         {buzzStatus && (
-          <div className="mb-5 flex items-center justify-between rounded-xl border border-white/15 bg-[#050505]/90 px-4 py-2.5 font-[family-name:var(--font-mono)] text-xs text-white">
+          <div className="mb-5 flex items-center justify-between rounded-xl border border-zinc-800/60 bg-[#050505]/90 px-4 py-2.5 font-[family-name:var(--font-mono)] text-xs text-white">
             <span>{buzzStatus}</span>
             {!buzzingSlug && (
               <button
@@ -157,12 +157,12 @@ export default function ProjectsHubPage() {
             return (
               <div
                 key={proj.slug}
-                className="flex flex-col justify-between rounded-2xl border border-white/12 bg-[#050505]/85 p-5 backdrop-blur-sm transition hover:border-white/25"
+                className="flex flex-col justify-between rounded-2xl border border-zinc-800/60 bg-[#050505]/85 p-5 backdrop-blur-sm transition hover:border-zinc-800/60"
               >
                 <div>
                   <div className="mb-3 flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-black p-1.5">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800/60 bg-black p-1.5">
                         {is4d ? (
                           <img
                             src="/4dlabs-logo.png"
@@ -239,7 +239,7 @@ export default function ProjectsHubPage() {
                 <div className="flex items-center gap-2">
                   <Link
                     href={`/project?slug=${encodeURIComponent(proj.slug)}`}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.03] px-3 py-2 text-xs font-medium text-white transition hover:border-white/30 hover:bg-white/[0.07]"
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-800/60 bg-white/[0.03] px-3 py-2 text-xs font-medium text-white transition hover:border-zinc-800/60 hover:bg-zinc-900/80]"
                   >
                     Open Workspace <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
@@ -261,9 +261,9 @@ export default function ProjectsHubPage() {
           {/* Add New / Future Project Slot */}
           <button
             onClick={() => setShowAddModal(true)}
-            className="flex min-h-[210px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/15 bg-[#050505]/45 p-6 text-center transition hover:border-white/35 hover:bg-[#050505]/70"
+            className="flex min-h-[210px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-zinc-800/60 bg-[#050505]/45 p-6 text-center transition hover:border-zinc-800/60 hover:bg-[#050505]/70"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-black text-zinc-300">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-800/60 bg-black text-zinc-300">
               <Plus className="h-5 w-5" />
             </div>
             <div className="text-sm font-medium text-white">Add Next Project</div>
@@ -351,7 +351,7 @@ function AddProjectModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#050505] p-6 shadow-2xl">
+      <div className="w-full max-w-md rounded-2xl border border-zinc-800/60 bg-[#050505] p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-base font-semibold text-white">Add New Project</h3>
           <button onClick={onClose} className="text-zinc-400 hover:text-white">
@@ -367,7 +367,7 @@ function AddProjectModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Sahara AI / Somnia"
-              className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-sm text-white focus:border-white focus:outline-none"
+              className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 text-sm text-white focus:border-zinc-800/60 focus:outline-none"
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -376,7 +376,7 @@ function AddProjectModal({
               <input
                 value={chain}
                 onChange={(e) => setChain(e.target.value)}
-                className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-sm text-white focus:border-white focus:outline-none"
+                className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 text-sm text-white focus:border-zinc-800/60 focus:outline-none"
               />
             </div>
             <div>
@@ -386,7 +386,7 @@ function AddProjectModal({
                 min={1}
                 value={points}
                 onChange={(e) => setPoints(Number(e.target.value))}
-                className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-sm text-white focus:border-white focus:outline-none"
+                className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 text-sm text-white focus:border-zinc-800/60 focus:outline-none"
               />
             </div>
           </div>
@@ -396,7 +396,7 @@ function AddProjectModal({
               value={contractAddress}
               onChange={(e) => setContractAddress(e.target.value)}
               placeholder="0x..."
-              className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-white focus:border-white focus:outline-none"
+              className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-white focus:border-zinc-800/60 focus:outline-none"
             />
           </div>
           <div>
@@ -406,7 +406,7 @@ function AddProjectModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Notes or check-in schedule..."
-              className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-sm text-white focus:border-white focus:outline-none"
+              className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 text-sm text-white focus:border-zinc-800/60 focus:outline-none"
             />
           </div>
 
@@ -420,7 +420,7 @@ function AddProjectModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-white/15 px-4 py-2 text-xs text-zinc-300 hover:bg-white/10"
+              className="rounded-xl border border-zinc-800/60 px-4 py-2 text-xs text-zinc-300 hover:bg-zinc-900/60"
             >
               Cancel
             </button>

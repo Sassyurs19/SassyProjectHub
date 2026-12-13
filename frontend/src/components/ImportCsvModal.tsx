@@ -148,7 +148,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="sassy-scroll max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-white/15 bg-[#050505] p-4 shadow-2xl sm:max-h-[90vh] sm:rounded-2xl sm:p-6">
+      <div className="sassy-scroll max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-zinc-800/60 bg-[#050505] p-4 shadow-2xl sm:max-h-[90vh] sm:rounded-2xl sm:p-6">
         <div className="mb-4 flex items-center justify-between">
           <div>
             <h3 className="text-base font-semibold text-white">Import CSV or Add Account</h3>
@@ -158,14 +158,14 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white"
+            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-900/60 hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Mode Tabs */}
-        <div className="mb-5 grid grid-cols-3 gap-1.5 rounded-xl border border-white/10 bg-zinc-950 p-1">
+        <div className="mb-5 grid grid-cols-3 gap-1.5 rounded-xl border border-zinc-800/60 bg-zinc-950 p-1">
           <button
             type="button"
             onClick={() => {
@@ -273,7 +273,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl border border-white/15 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/10"
+                className="rounded-xl border border-zinc-800/60 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-900/60"
               >
                 Cancel
               </button>
@@ -299,7 +299,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
                   value={profileName}
                   onChange={(e) => setProfileName(e.target.value)}
                   placeholder="Backup 11"
-                  className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-xs text-white focus:border-white focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 text-xs text-white focus:border-zinc-800/60 focus:outline-none"
                 />
               </div>
               <div>
@@ -308,7 +308,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
                   value={chromeDir}
                   onChange={(e) => setChromeDir(e.target.value)}
                   placeholder="Profile 12"
-                  className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-xs text-white focus:border-white focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 text-xs text-white focus:border-zinc-800/60 focus:outline-none"
                 />
               </div>
             </div>
@@ -320,7 +320,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="account@gmail.com"
-                className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-xs text-white focus:border-white focus:outline-none"
+                className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 text-xs text-white focus:border-zinc-800/60 focus:outline-none"
               />
             </div>
 
@@ -331,7 +331,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
                   value={discordName}
                   onChange={(e) => setDiscordName(e.target.value)}
                   placeholder="username"
-                  className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-xs text-white focus:border-white focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 text-xs text-white focus:border-zinc-800/60 focus:outline-none"
                 />
               </div>
               <div>
@@ -340,7 +340,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
                   value={twitterName}
                   onChange={(e) => setTwitterName(e.target.value)}
                   placeholder="@handle"
-                  className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-xs text-white focus:border-white focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 text-xs text-white focus:border-zinc-800/60 focus:outline-none"
                 />
               </div>
             </div>
@@ -352,7 +352,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
                   value={metamaskAddr}
                   onChange={(e) => setMetamaskAddr(e.target.value)}
                   placeholder="0x..."
-                  className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-white focus:border-white focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-white focus:border-zinc-800/60 focus:outline-none"
                 />
               </div>
               <div>
@@ -361,7 +361,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
                   value={phantomAddr}
                   onChange={(e) => setPhantomAddr(e.target.value)}
                   placeholder="Solana address..."
-                  className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-white focus:border-white focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-white focus:border-zinc-800/60 focus:outline-none"
                 />
               </div>
             </div>
@@ -376,7 +376,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
                 value={privateKey}
                 onChange={(e) => setPrivateKey(e.target.value)}
                 placeholder="Paste 64-char EVM private key (never displayed)"
-                className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-white focus:border-white focus:outline-none"
+                className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-white focus:border-zinc-800/60 focus:outline-none"
               />
             </div>
 
@@ -390,7 +390,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl border border-white/15 px-4 py-2 text-xs text-zinc-300 hover:bg-white/10"
+                className="rounded-xl border border-zinc-800/60 px-4 py-2 text-xs text-zinc-300 hover:bg-zinc-900/60"
               >
                 Cancel
               </button>
@@ -413,7 +413,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
               emails to your Desktop:
             </p>
 
-            <div className="rounded-xl border border-white/15 bg-zinc-950 p-3.5">
+            <div className="rounded-xl border border-zinc-800/60 bg-zinc-950 p-3.5">
               <div className="mb-2 flex items-center justify-between">
                 <span className="font-[family-name:var(--font-mono)] text-[11px] font-semibold text-white">
                   WINDOWS POWERSHELL
@@ -421,7 +421,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
                 <button
                   type="button"
                   onClick={() => copyCommand("win", WIN_POWERSHELL_CMD)}
-                  className="inline-flex items-center gap-1 rounded border border-white/15 px-2 py-1 font-[family-name:var(--font-mono)] text-[10px] text-zinc-300 hover:bg-white/10 hover:text-white"
+                  className="inline-flex items-center gap-1 rounded border border-zinc-800/60 px-2 py-1 font-[family-name:var(--font-mono)] text-[10px] text-zinc-300 hover:bg-zinc-900/60 hover:text-white"
                 >
                   <Copy className="h-3 w-3" />
                   {copiedCmd === "win" ? "Copied!" : "Copy"}
@@ -432,7 +432,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
               </pre>
             </div>
 
-            <div className="rounded-xl border border-white/15 bg-zinc-950 p-3.5">
+            <div className="rounded-xl border border-zinc-800/60 bg-zinc-950 p-3.5">
               <div className="mb-2 flex items-center justify-between">
                 <span className="font-[family-name:var(--font-mono)] text-[11px] font-semibold text-white">
                   MACOS TERMINAL
@@ -440,7 +440,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
                 <button
                   type="button"
                   onClick={() => copyCommand("mac", MAC_CMD)}
-                  className="inline-flex items-center gap-1 rounded border border-white/15 px-2 py-1 font-[family-name:var(--font-mono)] text-[10px] text-zinc-300 hover:bg-white/10 hover:text-white"
+                  className="inline-flex items-center gap-1 rounded border border-zinc-800/60 px-2 py-1 font-[family-name:var(--font-mono)] text-[10px] text-zinc-300 hover:bg-zinc-900/60 hover:text-white"
                 >
                   <Copy className="h-3 w-3" />
                   {copiedCmd === "mac" ? "Copied!" : "Copy"}
@@ -471,7 +471,7 @@ function FileInput({
   const isUploaded = Boolean(file);
   const borderClass = isUploaded
     ? "border-emerald-500/60 bg-emerald-500/10"
-    : "border-white/15 bg-zinc-950 hover:border-white/40";
+    : "border-zinc-800/60 bg-zinc-950 hover:border-zinc-800/60";
 
   return (
     <label
@@ -485,7 +485,7 @@ function FileInput({
               <CheckCircle2 className="h-3 w-3" /> UPLOADED
             </span>
           ) : (
-            <span className="rounded-full bg-white/10 px-2 py-0.5 font-[family-name:var(--font-mono)] text-[10px] text-zinc-400">
+            <span className="rounded-full bg-zinc-900/60 px-2 py-0.5 font-[family-name:var(--font-mono)] text-[10px] text-zinc-400">
               NOT UPLOADED
             </span>
           )}
@@ -514,7 +514,7 @@ function FileInput({
           Clear
         </button>
       ) : (
-        <span className="rounded-lg border border-white/15 bg-black px-2.5 py-1 text-[11px] text-zinc-200">
+        <span className="rounded-lg border border-zinc-800/60 bg-black px-2.5 py-1 text-[11px] text-zinc-200">
           Browse
         </span>
       )}

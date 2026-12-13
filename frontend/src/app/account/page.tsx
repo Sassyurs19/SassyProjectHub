@@ -85,7 +85,7 @@ export default function UserAccountPage() {
           </div>
           <button
             onClick={handleSignOut}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-zinc-950 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
+            className="inline-flex items-center gap-2 rounded-xl border border-zinc-800/60 bg-zinc-950 px-4 py-2 text-xs font-semibold text-white transition hover:bg-zinc-900/60"
           >
             <LogOut className="h-3.5 w-3.5" />
             Sign Out
@@ -101,17 +101,17 @@ export default function UserAccountPage() {
         {user && (
           <div className="space-y-6">
             {/* Main Operator Card */}
-            <section className="rounded-2xl border border-white/15 bg-[#050505] p-4 sm:p-6">
+            <section className="rounded-2xl border border-zinc-800/60 bg-[#050505] p-4 sm:p-6">
               <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                 <div className="flex min-w-0 items-center gap-4">
                   {user.picture ? (
                     <img
                       src={user.picture}
                       alt={user.name}
-                      className="h-14 w-14 shrink-0 rounded-2xl border border-white/25 object-cover sm:h-16 sm:w-16"
+                      className="h-14 w-14 shrink-0 rounded-2xl border border-zinc-800/60 object-cover sm:h-16 sm:w-16"
                     />
                   ) : (
-                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-black text-white sm:h-16 sm:w-16">
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-zinc-800/60 bg-black text-white sm:h-16 sm:w-16">
                       <UserCircle2 className="h-7 w-7 sm:h-8 sm:w-8" />
                     </div>
                   )}
@@ -162,7 +162,7 @@ export default function UserAccountPage() {
 
             {/* Security Architecture Card */}
             <section className="grid gap-4 md:grid-cols-2">
-              <div className="rounded-2xl border border-white/15 bg-[#050505] p-5">
+              <div className="rounded-2xl border border-zinc-800/60 bg-[#050505] p-5">
                 <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-white">
                   <ShieldCheck className="h-4 w-4 text-emerald-400" />
                   <span>Workspace Isolation</span>
@@ -174,7 +174,7 @@ export default function UserAccountPage() {
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-white/15 bg-[#050505] p-5">
+              <div className="rounded-2xl border border-zinc-800/60 bg-[#050505] p-5">
                 <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-white">
                   <KeyRound className="h-4 w-4 text-white" />
                   <span>Write-Only Private Key Vault</span>
@@ -203,7 +203,7 @@ function MetricTile({
   icon?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#050505] p-4">
+    <div className="rounded-2xl border border-zinc-800/60 bg-[#050505] p-4">
       <div className="flex items-center justify-between font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
         <span>{label}</span>
         {icon}

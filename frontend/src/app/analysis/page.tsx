@@ -124,7 +124,7 @@ export default function AnalysisPage() {
 
             {/* 14-Day Activity Chart + Project Breakdown */}
             <div className="mb-6 grid gap-4 sm:mb-8 sm:gap-6 lg:grid-cols-12">
-              <div className="rounded-2xl border border-white/15 bg-[#050505] p-4 sm:p-6 lg:col-span-7">
+              <div className="rounded-2xl border border-zinc-800/60 bg-[#050505] p-4 sm:p-6 lg:col-span-7">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-semibold text-white">14-Day Buzz Activity</h2>
@@ -180,7 +180,7 @@ export default function AnalysisPage() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-white/15 bg-[#050505] p-4 sm:p-6 lg:col-span-5">
+              <div className="rounded-2xl border border-zinc-800/60 bg-[#050505] p-4 sm:p-6 lg:col-span-5">
                 <h2 className="mb-4 text-sm font-semibold text-white">Project Breakdown</h2>
                 <div className="space-y-3">
                   {(data?.projects || []).map((proj) => {
@@ -191,7 +191,7 @@ export default function AnalysisPage() {
                     return (
                       <div
                         key={proj.slug}
-                        className="rounded-xl border border-white/10 bg-black p-3.5"
+                        className="rounded-xl border border-zinc-800/60 bg-black p-3.5"
                       >
                         <div className="mb-1.5 flex items-center justify-between text-xs">
                           <span className="inline-flex items-center gap-2 font-semibold text-white">
@@ -241,7 +241,7 @@ export default function AnalysisPage() {
                 {(data?.leaderboard || []).map((row, idx) => (
                   <div
                     key={row.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-white/12 bg-[#050505] px-4 py-3"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800/60 bg-[#050505] px-4 py-3"
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <span className="font-[family-name:var(--font-mono)] text-xs font-semibold text-zinc-500">
@@ -282,10 +282,10 @@ export default function AnalysisPage() {
               </div>
 
               {/* Desktop Leaderboard Table */}
-              <div className="hidden overflow-hidden rounded-2xl border border-white/15 bg-[#050505] md:block">
+              <div className="hidden overflow-hidden rounded-2xl border border-zinc-800/60 bg-[#050505] md:block">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-white/10 bg-zinc-950 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-400">
+                    <thead className="border-b border-zinc-800/60 bg-zinc-950 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-400">
                       <tr>
                         <th className="px-4 py-3">Rank</th>
                         <th className="px-4 py-3">Profile</th>
@@ -295,9 +295,9 @@ export default function AnalysisPage() {
                         <th className="px-4 py-3 text-right">Total Score</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/10">
+                    <tbody className="divide-y divide-zinc-900/80">
                       {(data?.leaderboard || []).map((row, idx) => (
-                        <tr key={row.id} className="hover:bg-white/[0.03]">
+                        <tr key={row.id} className="hover:bg-zinc-900/80]">
                           <td className="px-4 py-3 font-[family-name:var(--font-mono)] text-zinc-400">
                             #{String(idx + 1).padStart(2, "0")}
                           </td>
@@ -353,7 +353,7 @@ function KpiCard({
   className?: string;
 }) {
   return (
-    <div className={`rounded-2xl border border-white/10 bg-[#050505] p-3.5 sm:p-4 ${className}`}>
+    <div className={`rounded-2xl border border-zinc-800/60 bg-[#050505] p-3.5 sm:p-4 ${className}`}>
       <div className="flex items-center justify-between font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
         <span>{label}</span>
         {icon}

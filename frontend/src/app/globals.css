@@ -19,8 +19,8 @@ body {
 .bg-nothing-dots {
   background-color: #000000;
   background-image:
-    radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.06), transparent 55%),
-    radial-gradient(rgba(255, 255, 255, 0.22) 1.15px, transparent 1.15px);
+    radial-gradient(circle at 50% 0%, rgba(161, 161, 170, 0.05), transparent 55%),
+    radial-gradient(rgba(161, 161, 170, 0.2) 1px, transparent 1px);
   background-size: 100% 100%, 24px 24px;
   background-position: 0 0, 12px 12px;
 }

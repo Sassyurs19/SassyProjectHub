@@ -137,7 +137,7 @@ export default function ProfilesPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search profile, email, Discord, X, 0x..."
-              className="w-full rounded-xl border border-white/15 bg-black py-2 pl-9 pr-3 text-xs text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
+              className="w-full rounded-xl border border-zinc-800/60 bg-black py-2 pl-9 pr-3 text-xs text-white placeholder:text-zinc-500 focus:border-zinc-800/60 focus:outline-none"
             />
           </div>
         </div>
@@ -149,7 +149,7 @@ export default function ProfilesPage() {
         )}
 
         {filtered.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-white/15 bg-[#050505] py-14 text-center">
+          <div className="rounded-2xl border border-dashed border-zinc-800/60 bg-[#050505] py-14 text-center">
             <p className="text-sm text-white">No profiles saved yet.</p>
             <p className="mt-1 text-xs text-zinc-400">
               Click <strong>Import CSV / Add Manual</strong> above to add profiles with or without
@@ -165,7 +165,7 @@ export default function ProfilesPage() {
                   key={prof.id}
                   type="button"
                   onClick={() => setSelectedId(prof.id)}
-                  className="block w-full rounded-2xl border border-white/12 bg-[#050505] p-4 text-left transition active:bg-white/[0.05]"
+                  className="block w-full rounded-2xl border border-zinc-800/60 bg-[#050505] p-4 text-left transition active:bg-zinc-900/80]"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -196,7 +196,7 @@ export default function ProfilesPage() {
                     </div>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-2.5 font-[family-name:var(--font-mono)] text-[10px]">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/60] pt-2.5 font-[family-name:var(--font-mono)] text-[10px]">
                     <span className="text-zinc-400">
                       {shortAddr(prof.metamask_address)}
                     </span>
@@ -215,10 +215,10 @@ export default function ProfilesPage() {
             </div>
 
             {/* Desktop Table */}
-            <div className="hidden overflow-hidden rounded-2xl border border-white/15 bg-[#050505] md:block">
+            <div className="hidden overflow-hidden rounded-2xl border border-zinc-800/60 bg-[#050505] md:block">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-white/10 bg-zinc-950 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-400">
+                  <thead className="border-b border-zinc-800/60 bg-zinc-950 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-400">
                     <tr>
                       <th className="px-4 py-3">Profile</th>
                       <th className="px-4 py-3">Email</th>
@@ -229,12 +229,12 @@ export default function ProfilesPage() {
                       <th className="px-4 py-3 text-right">Total Score</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/10">
+                  <tbody className="divide-y divide-zinc-900/80">
                     {filtered.map((prof) => (
                       <tr
                         key={prof.id}
                         onClick={() => setSelectedId(prof.id)}
-                        className="cursor-pointer transition hover:bg-white/[0.04]"
+                        className="cursor-pointer transition hover:bg-zinc-900/80]"
                       >
                         <td className="px-4 py-3">
                           <div className="font-semibold text-white">{prof.profile_name}</div>

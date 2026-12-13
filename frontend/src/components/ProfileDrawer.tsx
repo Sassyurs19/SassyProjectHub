@@ -137,13 +137,13 @@ export function ProfileDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm">
-      <div className="flex h-full w-full max-w-lg flex-col border-l border-white/15 bg-[#050505] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-6">
+      <div className="flex h-full w-full max-w-lg flex-col border-l border-zinc-800/60 bg-[#050505] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-zinc-800/60 px-4 py-4 sm:px-6">
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-lg font-semibold text-white">{account.profile_name}</h2>
               {account.chrome_dir && (
-                <span className="rounded border border-white/15 bg-zinc-900 px-2 py-0.5 font-[family-name:var(--font-mono)] text-[11px] text-zinc-300">
+                <span className="rounded border border-zinc-800/60 bg-zinc-900 px-2 py-0.5 font-[family-name:var(--font-mono)] text-[11px] text-zinc-300">
                   {account.chrome_dir}
                 </span>
               )}
@@ -155,7 +155,7 @@ export function ProfileDrawer({
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white"
+            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-900/60 hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
@@ -163,7 +163,7 @@ export function ProfileDrawer({
 
         <form onSubmit={handleSave} className="flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-6">
           {onBuzzSingle && (
-            <div className="flex items-center justify-between rounded-xl border border-white/15 bg-zinc-950 p-4">
+            <div className="flex items-center justify-between rounded-xl border border-zinc-800/60 bg-zinc-950 p-4">
               <div>
                 <div className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
                   Today&apos;s Check-In Status
@@ -184,7 +184,7 @@ export function ProfileDrawer({
                     href={`https://bscscan.com/tx/${account.last_tx_hash}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="mt-1 inline-flex items-center gap-1 font-[family-name:var(--font-mono)] text-[11px] text-zinc-300 underline decoration-white/30 hover:text-white"
+                    className="mt-1 inline-flex items-center gap-1 font-[family-name:var(--font-mono)] text-[11px] text-zinc-300 underline decoration-zinc-600 hover:text-white"
                   >
                     View last tx on BscScan <ExternalLink className="h-3 w-3" />
                   </a>
@@ -220,7 +220,7 @@ export function ProfileDrawer({
               <input
                 value={profileName}
                 onChange={(e) => setProfileName(e.target.value)}
-                className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-sm text-white focus:border-white focus:outline-none"
+                className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 text-sm text-white focus:border-zinc-800/60 focus:outline-none"
               />
             </div>
             <div>
@@ -229,7 +229,7 @@ export function ProfileDrawer({
                 value={chromeDir}
                 onChange={(e) => setChromeDir(e.target.value)}
                 placeholder="Profile 23"
-                className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-sm text-white focus:border-white focus:outline-none"
+                className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 text-sm text-white focus:border-zinc-800/60 focus:outline-none"
               />
             </div>
           </div>
@@ -241,7 +241,7 @@ export function ProfileDrawer({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="profile.email@gmail.com"
-              className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-sm text-white focus:border-white focus:outline-none"
+              className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 text-sm text-white focus:border-zinc-800/60 focus:outline-none"
             />
           </div>
 
@@ -252,7 +252,7 @@ export function ProfileDrawer({
                 value={discordName}
                 onChange={(e) => setDiscordName(e.target.value)}
                 placeholder="username"
-                className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-sm text-white focus:border-white focus:outline-none"
+                className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 text-sm text-white focus:border-zinc-800/60 focus:outline-none"
               />
             </div>
             <div>
@@ -261,7 +261,7 @@ export function ProfileDrawer({
                 value={twitterName}
                 onChange={(e) => setTwitterName(e.target.value)}
                 placeholder="@handle"
-                className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-sm text-white focus:border-white focus:outline-none"
+                className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 text-sm text-white focus:border-zinc-800/60 focus:outline-none"
               />
             </div>
           </div>
@@ -284,7 +284,7 @@ export function ProfileDrawer({
               value={metamaskAddress}
               onChange={(e) => setMetamaskAddress(e.target.value)}
               placeholder="0x..."
-              className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-white focus:border-white focus:outline-none"
+              className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-white focus:border-zinc-800/60 focus:outline-none"
             />
           </div>
 
@@ -306,7 +306,7 @@ export function ProfileDrawer({
               value={phantomAddress}
               onChange={(e) => setPhantomAddress(e.target.value)}
               placeholder="Solana public address..."
-              className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-white focus:border-white focus:outline-none"
+              className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-white focus:border-zinc-800/60 focus:outline-none"
             />
           </div>
 
@@ -343,7 +343,7 @@ export function ProfileDrawer({
                   ? "Enter new private key to replace (saved key is hidden)"
                   : "Paste 64-char EVM private key (encrypted, never shown)"
               }
-              className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-white focus:border-white focus:outline-none"
+              className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-white focus:border-zinc-800/60 focus:outline-none"
             />
             <div className="mt-2 flex items-center justify-between text-[11px] text-zinc-400">
               <span>AES-256-GCM encrypted; used in memory only for Buzz.</span>
@@ -385,7 +385,7 @@ export function ProfileDrawer({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl border border-white/15 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/10"
+                className="rounded-xl border border-zinc-800/60 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-900/60"
               >
                 Close
               </button>

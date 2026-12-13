@@ -58,7 +58,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-black/65 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-zinc-800/60] bg-black/65 backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:h-16 sm:gap-4 sm:px-6">
           <div className="flex items-center gap-7">
             <Link href={user ? "/projects" : "/"} className="flex items-center gap-2.5">
@@ -84,8 +84,8 @@ export function Navbar({ user }: { user: UserProfile | null }) {
                       href={href}
                       className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                         active
-                          ? "bg-white/[0.12] text-white ring-1 ring-white/20"
-                          : "text-zinc-400 hover:bg-white/[0.06] hover:text-white"
+                          ? "bg-white/[0.12] text-white ring-1 ring-zinc-800"
+                          : "text-zinc-400 hover:bg-zinc-900/80] hover:text-white"
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5" />
@@ -113,8 +113,8 @@ export function Navbar({ user }: { user: UserProfile | null }) {
                   aria-haspopup="menu"
                   className={`flex items-center gap-2 rounded-full border py-1 pl-1.5 pr-2.5 transition ${
                     menuOpen
-                      ? "border-white/30 bg-white/[0.1]"
-                      : "border-white/12 bg-white/[0.04] hover:border-white/25 hover:bg-white/[0.08]"
+                      ? "border-zinc-800/60 bg-white/[0.1]"
+                      : "border-zinc-800/60 bg-white/[0.04] hover:border-zinc-800/60 hover:bg-zinc-900/80]"
                   }`}
                 >
                   {user.picture ? (
@@ -124,7 +124,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
                       className="h-6 w-6 rounded-full object-cover"
                     />
                   ) : (
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/15 font-[family-name:var(--font-mono)] text-[10px] font-bold text-white">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 font-[family-name:var(--font-mono)] text-[10px] font-bold text-white">
                       {(user.name || user.email || "U").slice(0, 1).toUpperCase()}
                     </span>
                   )}
@@ -141,9 +141,9 @@ export function Navbar({ user }: { user: UserProfile | null }) {
                 {menuOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 mt-2 w-56 origin-top-right rounded-2xl border border-white/15 bg-[#070707]/95 p-1.5 shadow-[0_16px_48px_rgba(0,0,0,0.85)] backdrop-blur-xl"
+                    className="absolute right-0 mt-2 w-56 origin-top-right rounded-2xl border border-zinc-800/60 bg-[#070707]/95 p-1.5 shadow-[0_16px_48px_rgba(0,0,0,0.85)] backdrop-blur-xl"
                   >
-                    <div className="mb-1 border-b border-white/10 px-3 py-2">
+                    <div className="mb-1 border-b border-zinc-800/60 px-3 py-2">
                       <div className="truncate text-xs font-semibold text-white">
                         {user.name || "Operator"}
                       </div>
@@ -163,7 +163,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
                       className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition ${
                         pathname === "/account"
                           ? "bg-white/12 text-white"
-                          : "text-zinc-200 hover:bg-white/[0.08] hover:text-white"
+                          : "text-zinc-200 hover:bg-zinc-900/80] hover:text-white"
                       }`}
                     >
                       <UserCircle2 className="h-4 w-4 text-zinc-400" />
@@ -191,7 +191,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
       {user && (
         <nav
           aria-label="Mobile Navigation"
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-white/12 bg-black/90 backdrop-blur-xl md:hidden"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800/60 bg-black/90 backdrop-blur-xl md:hidden"
           style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
         >
           <div className="mx-auto grid h-16 max-w-md grid-cols-3 items-center gap-1 px-3">
@@ -205,7 +205,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
                   href={href}
                   className={`flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-medium transition ${
                     active
-                      ? "bg-white/[0.12] text-white ring-1 ring-white/20"
+                      ? "bg-white/[0.12] text-white ring-1 ring-zinc-800"
                       : "text-zinc-400 hover:text-white"
                   }`}
                 >

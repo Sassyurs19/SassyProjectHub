@@ -84,7 +84,7 @@ export default function LandingPage() {
     <main className="relative flex min-h-screen flex-col justify-between overflow-hidden">
 
       {/* Clean Render-style Glass Header */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-black/45 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-zinc-800/60] bg-black/45 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-8">
           <div className="flex items-center gap-3">
             <img
@@ -128,7 +128,7 @@ export default function LandingPage() {
       {/* Render-style Centered + Floating Terminal Hero */}
       <section className="relative z-10 mx-auto w-full max-w-6xl px-4 pb-12 pt-10 sm:px-8 sm:pb-16 sm:pt-14 lg:pt-20">
         <div className="mx-auto max-w-3xl text-center">
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/80 px-3.5 py-1.5 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.14em] text-zinc-300 backdrop-blur sm:mb-6 sm:gap-2.5 sm:px-4 sm:text-[11px] sm:tracking-[0.18em]">
+          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-zinc-800/60 bg-black/80 px-3.5 py-1.5 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.14em] text-zinc-300 backdrop-blur sm:mb-6 sm:gap-2.5 sm:px-4 sm:text-[11px] sm:tracking-[0.18em]">
             <Zap className="h-3.5 w-3.5 text-white" />
             Chrome Profiles · Hidden Vault · Daily Buzz
           </div>
@@ -161,7 +161,7 @@ export default function LandingPage() {
                 </p>
                 <button
                   onClick={handleSignOut}
-                  className="w-full rounded-xl border border-white/15 bg-black py-2.5 text-xs font-semibold text-white hover:bg-zinc-900"
+                  className="w-full rounded-xl border border-zinc-800/60 bg-black py-2.5 text-xs font-semibold text-white hover:bg-zinc-900"
                 >
                   Sign Out &amp; Switch Google Account
                 </button>
@@ -207,7 +207,7 @@ export default function LandingPage() {
                   </button>
                   <a
                     href="#architecture"
-                    className="inline-flex items-center justify-center rounded-xl border border-white/20 bg-black/80 px-5 py-3.5 text-sm font-medium text-zinc-200 transition hover:border-white/45 hover:text-white"
+                    className="inline-flex items-center justify-center rounded-xl border border-zinc-800/60 bg-black/80 px-5 py-3.5 text-sm font-medium text-zinc-200 transition hover:border-zinc-800/60 hover:text-white"
                   >
                     Architecture
                   </a>
@@ -219,8 +219,8 @@ export default function LandingPage() {
 
         {/* Floating Render-Style Console Preview Card */}
         <div id="preview" className="animate-float-slow mx-auto mt-14 max-w-4xl">
-          <div className="overflow-hidden rounded-2xl border border-white/20 bg-[#050505]/95 shadow-[0_24px_90px_rgba(255,255,255,0.08)] backdrop-blur-xl">
-            <div className="flex items-center justify-between border-b border-white/10 bg-zinc-950 px-5 py-3">
+          <div className="overflow-hidden rounded-2xl border border-zinc-800/60 bg-[#050505]/95 shadow-[0_24px_90px_rgba(255,255,255,0.08)] backdrop-blur-xl">
+            <div className="flex items-center justify-between border-b border-zinc-800/60 bg-zinc-950 px-5 py-3">
               <div className="flex items-center gap-3">
                 <div className="flex gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
@@ -239,8 +239,8 @@ export default function LandingPage() {
 
             <div className="grid gap-6 p-6 md:grid-cols-12">
               <div className="flex flex-col justify-between space-y-4 md:col-span-5">
-                <div className="flex items-center gap-3.5 rounded-xl border border-white/10 bg-black p-3.5">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-zinc-950 p-2">
+                <div className="flex items-center gap-3.5 rounded-xl border border-zinc-800/60 bg-black p-3.5">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-zinc-800/60 bg-zinc-950 p-2">
                     <img
                       src="/4dlabs-logo.png"
                       alt="4DLabs"
@@ -259,18 +259,18 @@ export default function LandingPage() {
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5 font-[family-name:var(--font-mono)] text-[11px]">
-                  <div className="rounded-xl border border-white/10 bg-black p-3">
+                  <div className="rounded-xl border border-zinc-800/60 bg-black p-3">
                     <div className="text-[10px] text-zinc-500">PROFILES</div>
                     <div className="mt-1 text-base font-bold text-white">10 → ∞</div>
                   </div>
-                  <div className="rounded-xl border border-white/10 bg-black p-3">
+                  <div className="rounded-xl border border-zinc-800/60 bg-black p-3">
                     <div className="text-[10px] text-zinc-500">ENCRYPTION</div>
                     <div className="mt-1 text-base font-bold text-white">AES-GCM</div>
                   </div>
                 </div>
               </div>
 
-              <div className="overflow-x-auto rounded-xl border border-white/10 bg-black p-3.5 font-[family-name:var(--font-mono)] text-[10px] leading-relaxed sm:p-4 sm:text-[11px] md:col-span-7">
+              <div className="overflow-x-auto rounded-xl border border-zinc-800/60 bg-black p-3.5 font-[family-name:var(--font-mono)] text-[10px] leading-relaxed sm:p-4 sm:text-[11px] md:col-span-7">
                 <div className="mb-2 text-zinc-500">$ sassy-buzz --project 4dlabs --region ASN</div>
                 <div className="text-zinc-300">
                   [01/10] Backup 01 (Profile 23) → <span className="text-emerald-400">SUCCESS</span> · +5 pts · 0xbf86...Ce5D
@@ -284,7 +284,7 @@ export default function LandingPage() {
                 <div className="text-zinc-300">
                   [10/10] Backup 10 (Profile 41) → <span className="text-emerald-400">SUCCESS</span> · +5 pts · 0xC717...0f01
                 </div>
-                <div className="mt-3 border-t border-white/10 pt-2.5 text-white">
+                <div className="mt-3 border-t border-zinc-800/60 pt-2.5 text-white">
                   ✓ Completed in 4.2s · Total Score Updated · Zero Duplicate Gas Spent
                 </div>
               </div>
@@ -295,7 +295,7 @@ export default function LandingPage() {
         {/* Architecture Pillars */}
         <div
           id="architecture"
-          className="mt-16 grid gap-4 border-t border-white/10 pt-10 sm:grid-cols-3"
+          className="mt-16 grid gap-4 border-t border-zinc-800/60 pt-10 sm:grid-cols-3"
         >
           <Pillar
             icon={<Lock className="h-4 w-4 text-white" />}
@@ -315,7 +315,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <footer className="relative z-10 border-t border-white/10 bg-black/80 px-4 py-5 text-center font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">
+      <footer className="relative z-10 border-t border-zinc-800/60 bg-black/80 px-4 py-5 text-center font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">
         SASSYPROJECT HUB · FIREBASE + RENDER · MONOCHROME OPS SUITE
       </footer>
     </main>
@@ -332,7 +332,7 @@ function Pillar({
   desc: string;
 }) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#050505]/90 p-5 transition hover:border-white/30">
+    <div className="rounded-2xl border border-zinc-800/60 bg-[#050505]/90 p-5 transition hover:border-zinc-800/60">
       <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-white">
         {icon}
         <span>{title}</span>
