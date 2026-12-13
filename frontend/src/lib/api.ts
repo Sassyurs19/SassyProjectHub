@@ -392,14 +392,21 @@ export async function streamVerifyProject(
 }
 
 export interface GasPlanItem {
+  hop_id?: string;
+  depth?: number;
+  from_profile_id?: string;
+  from_profile?: string;
+  from_address?: string;
   profile_id: string;
   profile_name: string;
   address: string;
   current_bnb: string;
+  keep_bnb?: string;
   send_bnb: string;
 }
 
 export interface GasPreviewResponse {
+  mode: "jumbled" | "direct";
   sender_address: string;
   sender_balance_bnb: string;
   gas_price_gwei: string;
@@ -407,6 +414,8 @@ export interface GasPreviewResponse {
   skipped_no_address: number;
   already_funded_count: number;
   pending_count: number;
+  hop_count?: number;
+  root_hop_count?: number;
   total_send_bnb: string;
   est_gas_bnb: string;
   total_cost_bnb: string;
@@ -424,7 +433,9 @@ export interface GasStreamEvent {
   type: "start" | "progress" | "result" | "done" | "error";
   index?: number;
   total?: number;
+  depth?: number;
   sender?: string;
+  from_profile?: string;
   profile_id?: string;
   profile_name?: string;
   address?: string;
@@ -449,6 +460,7 @@ export function previewShuffledGas(payload: {
   max_bnb: string;
   skip_above_bnb: string;
   profile_ids?: string[] | null;
+  mode?: "jumbled" | "direct";
 }) {
   return apiFetch<GasPreviewResponse>("/api/tools/gas-preview", {
     method: "POST",
@@ -468,6 +480,7 @@ export async function streamSendGas(
     min_delay: number;
     max_delay: number;
     profile_ids?: string[] | null;
+    mode?: "jumbled" | "direct";
   },
   onEvent: (event: GasStreamEvent) => void
 ) {

@@ -110,12 +110,19 @@ class GasPreviewRequest(BaseModel):
     max_bnb: str = "0.00018"
     skip_above_bnb: str = "0.00008"
     profile_ids: list[str] | None = None
+    mode: str = "jumbled"
 
 
 class GasPlanItem(BaseModel):
+    hop_id: str = ""
+    depth: int = 1
+    from_profile_id: str = "__funding__"
+    from_profile: str = "Funding Wallet"
+    from_address: str = ""
     profile_id: str = ""
     profile_name: str = ""
     address: str
+    keep_bnb: str = ""
     send_bnb: str
 
 
@@ -129,6 +136,7 @@ class GasSendRequest(BaseModel):
     min_delay: float = 1.0
     max_delay: float = 2.5
     profile_ids: list[str] | None = None
+    mode: str = "jumbled"
 
 
 @app.get("/health")
@@ -784,6 +792,7 @@ def api_gas_preview(
             max_bnb_str=body.max_bnb,
             skip_above_str=body.skip_above_bnb,
             target_profile_ids=body.profile_ids,
+            mode=body.mode,
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -812,16 +821,35 @@ def api_gas_send(
                 max_bnb_str=body.max_bnb,
                 skip_above_str=body.skip_above_bnb,
                 target_profile_ids=body.profile_ids,
+                mode=body.mode,
             )
             plan_items = preview["plan"]
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    needed_relay_ids = sorted(
+        {
+            item.get("from_profile_id", "")
+            for item in plan_items
+            if item.get("from_profile_id") and item.get("from_profile_id") != "__funding__"
+        }
+    )
+
     def event_stream():
+        relay_keys: dict[str, str] = {}
         try:
+            for rpid in needed_relay_ids:
+                try:
+                    _pdata, rpk = get_decrypted_key_for_buzz(user.uid, rpid)
+                    if rpk:
+                        relay_keys[rpid] = rpk
+                except Exception:
+                    pass
+
             for event in stream_shuffled_gas_transfers(
                 funding_private_key=body.funding_private_key,
                 plan=plan_items,
+                relay_private_keys=relay_keys,
                 skip_above_str=body.skip_above_bnb,
                 min_delay=body.min_delay,
                 max_delay=body.max_delay,
@@ -829,6 +857,8 @@ def api_gas_send(
                 yield f"data: {json.dumps(event)}\n\n"
         except Exception as exc:
             yield f"data: {json.dumps({'type': 'error', 'detail': str(exc)})}\n\n"
+        finally:
+            relay_keys.clear()
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 

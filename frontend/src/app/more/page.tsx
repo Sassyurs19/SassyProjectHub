@@ -43,6 +43,7 @@ export default function MorePage() {
   const [error, setError] = useState<string | null>(null);
 
   // Gas Distributor State (funded key stays in React memory only, never saved)
+  const [mode, setMode] = useState<"jumbled" | "direct">("jumbled");
   const [fundingKey, setFundingKey] = useState("");
   const [minBnb, setMinBnb] = useState("0.00010");
   const [maxBnb, setMaxBnb] = useState("0.00018");
@@ -111,13 +112,14 @@ export default function MorePage() {
         min_bnb: minBnb.trim() || "0.00010",
         max_bnb: maxBnb.trim() || "0.00018",
         skip_above_bnb: skipAboveBnb.trim() || "0.00008",
+        mode,
       });
       setPreview(res);
       setGasLogs((prev) => [
         ...prev,
-        `[PREVIEW] Sender ${shortAddr(res.sender_address)} · Balance: ${res.sender_balance_bnb} BNB`,
-        `[PREVIEW] Pending: ${res.pending_count} wallet(s) · Already >= ${skipAboveBnb} BNB: ${res.already_funded_count}`,
-        `[PREVIEW] Est. total cost: ${res.total_cost_bnb} BNB · Sufficient: ${res.sufficient_balance ? "YES" : "NO"}`,
+        `[PREVIEW] Mode: ${res.mode === "jumbled" ? "Multi-Hop Jumbled Relay" : "Direct Shuffled"} · Sender ${shortAddr(res.sender_address)} (${res.sender_balance_bnb} BNB)`,
+        `[PREVIEW] Wallets pending: ${res.pending_count} · Total hops: ${res.hop_count || res.pending_count} (${res.root_hop_count || res.pending_count} from Funding) · Already funded: ${res.already_funded_count}`,
+        `[PREVIEW] Funding cost: ${res.total_cost_bnb} BNB · Sufficient: ${res.sufficient_balance ? "YES" : "NO"}`,
       ]);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to build gas preview.";
@@ -143,18 +145,13 @@ export default function MorePage() {
         {
           project_slug: selectedSlug,
           funding_private_key: fundingKey.trim(),
-          plan: preview.plan.map((item) => ({
-            profile_id: item.profile_id,
-            profile_name: item.profile_name,
-            address: item.address,
-            send_bnb: item.send_bnb,
-            current_bnb: item.current_bnb,
-          })),
+          plan: preview.plan,
           min_bnb: minBnb.trim() || "0.00010",
           max_bnb: maxBnb.trim() || "0.00018",
           skip_above_bnb: skipAboveBnb.trim() || "0.00008",
           min_delay: parseFloat(minDelay) || 1.0,
           max_delay: parseFloat(maxDelay) || 2.5,
+          mode,
         },
         (ev) => {
           if (ev.type === "start") {
@@ -162,17 +159,18 @@ export default function MorePage() {
           } else if (ev.type === "progress") {
             setGasProgress({ current: ev.index || 0, total: ev.total || 0 });
           } else if (ev.type === "result") {
+            const hopLabel = `[H${ev.depth || 1}] ${ev.from_profile || "Funding"} -> ${ev.profile_name}`;
             const line =
               ev.status === "Success"
-                ? `[${ev.profile_name}] SUCCESS +${ev.amount_bnb} BNB -> Bal: ${ev.new_balance_bnb} · Tx ${shortAddr(ev.tx_hash || "")}`
+                ? `${hopLabel} | SUCCESS +${ev.amount_bnb} BNB (Bal: ${ev.new_balance_bnb}) · Tx ${shortAddr(ev.tx_hash || "")}`
                 : ev.status === "Skipped"
-                ? `[${ev.profile_name}] SKIPPED (${ev.reason || "Already funded"})`
-                : `[${ev.profile_name}] FAILED (${ev.error || "Transfer failed"})`;
+                ? `${hopLabel} | SKIPPED (${ev.reason || "Already funded"})`
+                : `${hopLabel} | FAILED (${ev.error || "Transfer failed"})`;
             setGasLogs((prev) => [...prev, line]);
           } else if (ev.type === "done") {
             setGasLogs((prev) => [
               ...prev,
-              `✓ Done -> Sent: ${ev.sent} | Skipped: ${ev.skipped} | Failed: ${ev.failed} | Total Sent: ${ev.total_sent_bnb} BNB`,
+              `✓ Done -> Hops Sent: ${ev.sent} | Skipped: ${ev.skipped} | Failed: ${ev.failed} | Funding Balance: ${ev.sender_balance_bnb} BNB`,
             ]);
           } else if (ev.type === "error") {
             setGasLogs((prev) => [...prev, `! Error: ${ev.detail}`]);
@@ -225,7 +223,7 @@ export default function MorePage() {
                   Jumbled BNB Gas Distributor
                 </h2>
                 <p className="text-xs text-zinc-400">
-                  Sends varied non-round BNB amounts in shuffled order to wallets below threshold.
+                  Multi-hop wallet-to-wallet relay (e.g. Funding → W4 → W5) using your vault keys.
                 </p>
               </div>
             </div>
@@ -236,6 +234,48 @@ export default function MorePage() {
           </div>
 
           <form onSubmit={handlePreview} className="space-y-4">
+            {/* Distribution Mode Toggle */}
+            <div className="grid grid-cols-1 gap-2 rounded-xl bg-black/75 p-1.5 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("jumbled");
+                  setPreview(null);
+                }}
+                className={`rounded-lg px-3 py-2 text-left text-xs transition ${
+                  mode === "jumbled" ? "bg-white text-black" : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                <div className="font-semibold">Multi-Hop Jumbled Relay (Recommended)</div>
+                <div
+                  className={`text-[10px] ${
+                    mode === "jumbled" ? "text-zinc-700" : "text-zinc-500"
+                  }`}
+                >
+                  Funding sends lump sums to random wallets, which keep gas and relay onward
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("direct");
+                  setPreview(null);
+                }}
+                className={`rounded-lg px-3 py-2 text-left text-xs transition ${
+                  mode === "direct" ? "bg-white text-black" : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                <div className="font-semibold">Direct Shuffled (1-to-Many)</div>
+                <div
+                  className={`text-[10px] ${
+                    mode === "direct" ? "text-zinc-700" : "text-zinc-500"
+                  }`}
+                >
+                  Funding sends varied amounts directly to each wallet in random order
+                </div>
+              </button>
+            </div>
+
             {/* Funded Wallet Key */}
             <div className="rounded-xl bg-black/75 p-3.5 sm:p-4">
               <div className="mb-1.5 flex items-center justify-between">
@@ -391,27 +431,37 @@ export default function MorePage() {
               {preview.plan.length > 0 && (
                 <div className="overflow-hidden rounded-xl bg-black/80">
                   <div className="flex items-center justify-between border-b border-zinc-900 px-4 py-2.5 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-400">
-                    <span>Shuffled Transfer Queue ({preview.plan.length})</span>
+                    <span>
+                      {preview.mode === "jumbled"
+                        ? `Jumbled Multi-Hop Route (${preview.plan.length} hops)`
+                        : `Shuffled Direct Queue (${preview.plan.length})`}
+                    </span>
                     <span>Gas ~{preview.gas_price_gwei} Gwei</span>
                   </div>
-                  <div className="sassy-scroll max-h-56 divide-y divide-zinc-900/70 overflow-y-auto">
-                    {preview.plan.map((item, i) => (
+                  <div className="sassy-scroll max-h-64 divide-y divide-zinc-900/70 overflow-y-auto">
+                    {preview.plan.map((item) => (
                       <div
-                        key={item.profile_id || item.address}
-                        className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs"
+                        key={item.hop_id || item.profile_id || item.address}
+                        className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs"
                       >
                         <div className="min-w-0">
-                          <span className="mr-2 font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
-                            #{String(i + 1).padStart(2, "0")}
+                          <span className="mr-2 rounded bg-zinc-900 px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] text-zinc-300">
+                            H{item.depth || 1}
                           </span>
-                          <span className="font-medium text-white">{item.profile_name}</span>
+                          <span className="text-zinc-400">{item.from_profile || "Funding Wallet"}</span>
+                          <span className="mx-1.5 text-zinc-600">→</span>
+                          <span className="font-semibold text-white">{item.profile_name}</span>
                           <span className="ml-2 font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
                             {shortAddr(item.address)}
                           </span>
                         </div>
                         <div className="shrink-0 text-right font-[family-name:var(--font-mono)] text-[11px]">
-                          <span className="mr-3 text-zinc-500">{item.current_bnb} BNB</span>
                           <span className="font-semibold text-emerald-300">+{item.send_bnb} BNB</span>
+                          {item.keep_bnb && item.keep_bnb !== item.send_bnb && (
+                            <span className="ml-2 text-[10px] text-zinc-500">
+                              (keeps {item.keep_bnb})
+                            </span>
+                          )}
                         </div>
                       </div>
                     ))}
