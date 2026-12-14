@@ -399,6 +399,11 @@ class FourDLabsAdapter:
             )
 
         w3 = _connect_bsc()
+        if w3.eth.get_balance(account.address) == 0:
+            return BuzzOutcome(
+                status="Failed", region=chosen_region, tx_hash="", fee_bnb="0",
+                score_delta=0, error="Insufficient funds for BNB gas.",
+            )
         contract = w3.eth.contract(address=CONTRACT_ADDRESS, abi=ABI)
 
         last_error = ""

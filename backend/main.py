@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from web3 import Web3
 
 from adapters import get_adapter
+from adapters.base import BuzzOutcome
 from adapters.four_d_labs import find_today_onchain_checkins
 from adapters.gas_distributor import (
     build_shuffled_gas_plan,
@@ -95,6 +96,67 @@ class CreateManualProfileRequest(BaseModel):
     private_key: str = ""
     auto_derive_address: bool = False
     project_slug: str | None = None
+
+
+class ReferralBatch(BaseModel):
+    referral_code: str = Field(min_length=1, max_length=128, pattern=r"^\S+$")
+    wallet_count: int = Field(strict=True, ge=1, le=10)
+
+
+@app.post("/api/referral/bulk-create-and-buzz")
+def bulk_create_and_buzz(body: ReferralBatch, user: AuthUser = Depends(require_allowed_user)):
+    slug = "4dlabs"
+    touch_user_and_seed_defaults(user.uid, user.email, user.name)
+    project = get_project_workspace(user.uid, slug)["project"]
+    adapter = get_adapter(slug)
+    if adapter is None or project.get("adapter") != slug:
+        raise HTTPException(503, "4DLabs Buzz is unavailable.")
+
+    wallets = []
+    history_saved = True
+    for _ in range(body.wallet_count):
+        account = Account.create()
+        address = account.address
+        name = f"Referral {address}"
+        try:
+            profile = create_manual_profile(user.uid, {
+                "profile_name": name, "metamask_address": address,
+                "private_key": account.key.hex(), "referral_id": body.referral_code,
+            }, slug)
+        except Exception:
+            break
+
+        region = project.get("default_region") or "ASN"
+        try:
+            result = adapter.perform_buzz(
+                private_key=account.key.hex(), expected_address=address,
+                region=region, points_per_checkin=int(project.get("points_per_checkin") or 5),
+            )
+        except Exception:
+            result = BuzzOutcome("Failed", region, "", "0", 0, "Check-in could not be confirmed.")
+
+        gas_error = result.status == "Failed" and any(
+            reason in (result.error or "").lower()
+            for reason in ("insufficient funds", "insufficient gas", "insufficient balance")
+        )
+        wallets.append({
+            "address": address, "referral_id": body.referral_code,
+            "tx_hash": result.tx_hash or None,
+            "status": "Insufficient Gas" if gas_error else result.status,
+        })
+        try:
+            record_buzz_result(
+                user.uid, slug, profile["id"], name, address, result.status,
+                result.region, result.tx_hash, result.fee_bnb, result.score_delta,
+                "Insufficient Gas" if gas_error else result.error,
+            )
+        except Exception:
+            history_saved = False
+    return {
+        "success": len(wallets) == body.wallet_count and history_saved
+        and all(w["status"] == "Success" for w in wallets),
+        "created_wallets": wallets, "history_saved": history_saved,
+    }
 
 
 class BuzzRequest(BaseModel):

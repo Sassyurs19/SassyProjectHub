@@ -463,7 +463,8 @@ def import_profiles_csv(
                     key_errors.append(f"{profile_name}: {exc}")
 
             if not existing_snap.exists:
-                merged_profile["created_at"] = _utc_iso()
+                merged_profile.update(created_at=_utc_iso(), referral_id=merged_profile.get("referral_id", ""),
+                                      buzz_status="Skipped", last_buzz_time=None)
                 created += 1
             else:
                 updated += 1
@@ -680,12 +681,18 @@ def record_buzz_result(
     prev_streak = int(acct.get("streak", 0) or 0)
     prev_date = acct.get("last_checkin_date", "")
 
+    batch = db.batch()
+    if slug == "4dlabs":
+        batch.update(_user_ref(db, uid).collection("profiles").document(profile_id), {
+            "buzz_status": status,
+            "last_buzz_time": fb_firestore.SERVER_TIMESTAMP,
+        })
     if status == "Success":
         new_streak = (prev_streak + 1) if prev_date == yesterday else (
             prev_streak if prev_date == today else 1
         )
         new_score = prev_score + score_delta
-        acct_ref.set(
+        batch.set(acct_ref,
             {
                 "profile_id": profile_id,
                 "enabled": True,
@@ -703,11 +710,11 @@ def record_buzz_result(
     else:
         new_score = prev_score
         new_streak = prev_streak
-        acct_ref.set(
+        batch.set(acct_ref,
             {
                 "profile_id": profile_id,
                 "enabled": True,
-                "last_status": "Failed",
+                "last_status": status,
                 "last_error": error,
                 "region": region,
             },
@@ -726,7 +733,8 @@ def record_buzz_result(
         "error": error,
         "timestamp": now_iso,
     }
-    pdoc_ref.collection("history").add(history_entry)
+    batch.create(pdoc_ref.collection("history").document(), history_entry)
+    batch.commit()
 
     return {
         "profile_id": profile_id,
@@ -892,12 +900,19 @@ def create_manual_profile(
         "has_private_key": has_key,
         "updated_at": _utc_iso(),
     }
+    if payload.get("referral_id"):
+        doc_data["referral_id"] = payload["referral_id"]
     if enc_pk:
         doc_data["encrypted_private_key"] = enc_pk
     if not snap.exists:
-        doc_data["created_at"] = _utc_iso()
+        doc_data.update(created_at=_utc_iso(), referral_id=doc_data.get("referral_id", ""),
+                        buzz_status="Skipped", last_buzz_time=None)
 
-    prof_ref.set(doc_data, merge=True)
+    batch = db.batch()
+    if payload.get("referral_id"):
+        batch.create(prof_ref, doc_data)
+    else:
+        batch.set(prof_ref, doc_data, merge=True)
 
     target_projects = (
         [uref.collection("projects").document(project_slug)]
@@ -913,7 +928,7 @@ def create_manual_profile(
         default_region = (psnap.to_dict() or {}).get("default_region", "ASN")
         acct_ref = pdoc_ref.collection("accounts").document(pid)
         if not acct_ref.get().exists:
-            acct_ref.set(
+            batch.set(acct_ref,
                 {
                     "profile_id": pid,
                     "enabled": True,
@@ -928,6 +943,7 @@ def create_manual_profile(
                 }
             )
 
+    batch.commit()
     return _sanitize_profile(pid, doc_data)
 
 

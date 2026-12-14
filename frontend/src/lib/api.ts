@@ -507,3 +507,20 @@ export function getUtcResetCountdown(): string {
   const s = diffSec % 60;
   return `${String(h).padStart(2, "0")}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
 }
+
+export function createReferralBatch(referral_code: string, wallet_count: number) {
+  return apiFetch<{
+    success: boolean;
+    history_saved: boolean;
+    created_wallets: {
+      address: string;
+      referral_id: string;
+      status: "Success" | "Failed" | "Skipped" | "Insufficient Gas";
+      tx_hash: string | null;
+    }[];
+  }>("/api/referral/bulk-create-and-buzz", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ referral_code, wallet_count }),
+  });
+}
