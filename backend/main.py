@@ -1,7 +1,7 @@
 """FastAPI backend for the 4DLabs Multi-Project Web3 Hub (Local + Render)."""
 
 import json
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -172,7 +172,7 @@ class GasPreviewRequest(BaseModel):
     max_bnb: str = "0.00018"
     skip_above_bnb: str = "0.00008"
     profile_ids: list[str] | None = None
-    mode: str = "jumbled"
+    mode: Literal["jumbled"] = "jumbled"
 
 
 class GasPlanItem(BaseModel):
@@ -198,7 +198,7 @@ class GasSendRequest(BaseModel):
     min_delay: float = 1.0
     max_delay: float = 2.5
     profile_ids: list[str] | None = None
-    mode: str = "jumbled"
+    mode: Literal["jumbled"] = "jumbled"
 
 
 @app.get("/health")
@@ -854,7 +854,6 @@ def api_gas_preview(
             max_bnb_str=body.max_bnb,
             skip_above_str=body.skip_above_bnb,
             target_profile_ids=body.profile_ids,
-            mode=body.mode,
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -883,11 +882,23 @@ def api_gas_send(
                 max_bnb_str=body.max_bnb,
                 skip_above_str=body.skip_above_bnb,
                 target_profile_ids=body.profile_ids,
-                mode=body.mode,
             )
             plan_items = preview["plan"]
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if plan_items:
+        recipients = set()
+        has_relay = False
+        for hop in plan_items:
+            parent = hop["from_profile_id"]
+            if parent != "__funding__":
+                if not parent or parent not in recipients:
+                    raise HTTPException(400, "Invalid relay order. Preview the route again.")
+                has_relay = True
+            recipients.add(hop["profile_id"])
+        if not has_relay:
+            raise HTTPException(400, "Only multi-hop relay plans are supported.")
 
     needed_relay_ids = sorted(
         {

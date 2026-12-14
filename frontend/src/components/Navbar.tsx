@@ -60,7 +60,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-zinc-800/60] bg-black/65 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-zinc-800/60 bg-black/65 backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:h-16 sm:gap-4 sm:px-6">
           <div className="flex items-center gap-7">
             <Link href={user ? "/projects" : "/"} className="flex items-center gap-2.5">
@@ -78,7 +78,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
               <nav className="hidden items-center gap-1 md:flex">
                 {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
                   const active =
-                    pathname === href ||
+                    pathname === href || (href === "/more" && pathname.startsWith("/more/")) ||
                     (href === "/projects" && (pathname === "/project" || pathname === "/profiles"));
                   return (
                     <Link
@@ -199,7 +199,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
           <div className="mx-auto grid h-16 max-w-md grid-cols-4 items-center gap-1 px-2">
             {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
               const active =
-                pathname === href ||
+                pathname === href || (href === "/more" && pathname.startsWith("/more/")) ||
                 (href === "/projects" && (pathname === "/project" || pathname === "/profiles"));
               return (
                 <Link

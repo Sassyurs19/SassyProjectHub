@@ -406,7 +406,7 @@ export interface GasPlanItem {
 }
 
 export interface GasPreviewResponse {
-  mode: "jumbled" | "direct";
+  mode: "jumbled";
   sender_address: string;
   sender_balance_bnb: string;
   gas_price_gwei: string;
@@ -460,7 +460,6 @@ export function previewShuffledGas(payload: {
   max_bnb: string;
   skip_above_bnb: string;
   profile_ids?: string[] | null;
-  mode?: "jumbled" | "direct";
 }) {
   return apiFetch<GasPreviewResponse>("/api/tools/gas-preview", {
     method: "POST",
@@ -480,7 +479,6 @@ export async function streamSendGas(
     min_delay: number;
     max_delay: number;
     profile_ids?: string[] | null;
-    mode?: "jumbled" | "direct";
   },
   onEvent: (event: GasStreamEvent) => void
 ) {

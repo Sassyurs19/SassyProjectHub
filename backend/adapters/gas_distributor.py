@@ -1,4 +1,4 @@
-"""Multi-hop (jumbled tree relay) & direct shuffled BNB gas distributor for BSC Mainnet."""
+"""Multi-hop (jumbled tree relay) BNB gas distributor for BSC Mainnet."""
 
 from decimal import Decimal, ROUND_DOWN
 import math
@@ -43,26 +43,10 @@ def _build_jumbled_tree_hops(
     rng.shuffle(relay_capable)
     rng.shuffle(leaf_only)
 
-    # No relay keys available (or single target) -> direct shuffled hops from funding wallet
-    if len(targets) <= 1 or not relay_capable:
-        hops = []
-        for idx, t in enumerate(targets, start=1):
-            hops.append(
-                {
-                    "hop_id": f"hop_{idx}",
-                    "depth": 1,
-                    "from_profile_id": "__funding__",
-                    "from_profile": "Funding Wallet",
-                    "from_address": sender,
-                    "profile_id": t["profile_id"],
-                    "profile_name": t["profile_name"],
-                    "address": t["address"],
-                    "current_bnb": t["current_bnb"],
-                    "keep_bnb": t["keep_bnb"],
-                    "send_bnb": t["keep_bnb"],
-                }
-            )
-        return hops
+    if not targets:
+        return []
+    if len(targets) < 2 or not relay_capable:
+        raise ValueError("Multi-hop requires two eligible wallets and at least one saved relay key.")
 
     # Build a tree of depth 2..3 using relay_capable nodes first as parents, then attach leaf_only.
     n_total = len(targets)
@@ -168,9 +152,8 @@ def build_shuffled_gas_plan(
     max_bnb_str: str = "0.00018",
     skip_above_str: str = "0.00008",
     target_profile_ids: list[str] | None = None,
-    mode: str = "jumbled",
 ) -> dict[str, Any]:
-    """Check live BSC balances and build a multi-hop jumbled (or direct shuffled) plan."""
+    """Check live BSC balances and build a multi-hop jumbled plan."""
     raw_pk = (funding_private_key or "").strip()
     if not raw_pk:
         raise ValueError("Funded wallet private key is required.")
@@ -189,7 +172,6 @@ def build_shuffled_gas_plan(
     if skip_above_bnb < 0:
         raise ValueError("Skip-above threshold must be >= 0.")
 
-    chosen_mode = "direct" if mode == "direct" else "jumbled"
     wanted = set(target_profile_ids) if target_profile_ids else None
     w3 = _connect_bsc()
     rng = random.SystemRandom()
@@ -242,25 +224,7 @@ def build_shuffled_gas_plan(
 
     rng.shuffle(targets)
 
-    if chosen_mode == "direct":
-        plan = [
-            {
-                "hop_id": f"hop_{idx}",
-                "depth": 1,
-                "from_profile_id": "__funding__",
-                "from_profile": "Funding Wallet",
-                "from_address": sender,
-                "profile_id": t["profile_id"],
-                "profile_name": t["profile_name"],
-                "address": t["address"],
-                "current_bnb": t["current_bnb"],
-                "keep_bnb": t["keep_bnb"],
-                "send_bnb": t["keep_bnb"],
-            }
-            for idx, t in enumerate(targets, start=1)
-        ]
-    else:
-        plan = _build_jumbled_tree_hops(targets, sender, gas_price, rng)
+    plan = _build_jumbled_tree_hops(targets, sender, gas_price, rng)
 
     # Funding wallet only pays for depth-1 root hops + their 21000-gas fees
     root_hops = [h for h in plan if h["from_profile_id"] == "__funding__"]
@@ -271,7 +235,7 @@ def build_shuffled_gas_plan(
     est_all_gas_wei = len(plan) * 21000 * gas_price
 
     return {
-        "mode": chosen_mode,
+        "mode": "jumbled",
         "sender_address": sender,
         "sender_balance_bnb": f"{sender_bal_bnb:.8f}",
         "gas_price_gwei": f"{Decimal(str(w3.from_wei(gas_price, 'gwei'))):.3f}",
@@ -298,7 +262,7 @@ def stream_shuffled_gas_transfers(
     min_delay: float = 1.0,
     max_delay: float = 2.5,
 ):
-    """Execute multi-hop or direct shuffled BNB transfers sequentially (keys stay in RAM only)."""
+    """Execute multi-hop BNB transfers sequentially (keys stay in RAM only)."""
     raw_pk = (funding_private_key or "").strip()
     if not raw_pk:
         raise ValueError("Funded wallet private key is required.")
