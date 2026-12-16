@@ -1,5 +1,6 @@
 "use client";
 
+import "../mobile-reports.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
@@ -158,7 +159,7 @@ export default function HistoryPage() {
     <div className="min-h-screen">
       <Navbar user={user} />
 
-      <main className="hub-main">
+      <main className="hub-main report-phone history-phone">
         <header className="hub-head">
           <div><h1 className="hub-title">History</h1><p className="hub-muted mt-1">Latest {rows.length} records · Times in UTC</p></div>
           <div className="flex gap-2">
@@ -172,7 +173,7 @@ export default function HistoryPage() {
         </header>
         {error && <p role="alert" className="text-rose-300">{error}</p>}
         <section className="hub-card">
-          <div className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]">
+          <div className="history-controls grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]">
             <input className="hub-field" type="search" placeholder="Profile, address or transaction" aria-label="Search history" value={search} onChange={e=>setSearch(e.target.value)}/>
             <select className="hub-field" aria-label="Project" value={projectFilter} onChange={e=>setProjectFilter(e.target.value)}>
               <option value="all">All projects</option>
@@ -193,11 +194,16 @@ export default function HistoryPage() {
             <summary className="flex cursor-pointer list-none items-center gap-3">
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{r.profile_name}</div>
-                <div className="hub-muted truncate">{r.project_name} · {r.timestamp.slice(0,16).replace("T"," ")}</div>
+                <div className="hub-muted truncate"><span className="desktop-time">{r.project_name} · {r.timestamp.slice(0,16).replace("T"," ")}</span>
+                  <span className="hidden phone-time">{r.project_name}</span></div>
               </div>
               <span className="hidden w-36 text-right text-zinc-400 sm:inline">{r.fee_bnb || "0"} BNB</span>
               <span className="hidden w-24 text-right sm:inline">{r.score_delta || 0} pts</span>
               <span className={`w-20 rounded-full py-1 text-center text-xs ${r.status==="Success" ? "bg-emerald-400/10 text-emerald-300" : r.status==="Failed" ? "bg-rose-400/10 text-rose-300" : "bg-zinc-800 text-zinc-300"}`}>{r.status}</span>
+              <span className="hidden phone-line">
+                <time dateTime={r.timestamp}>{r.timestamp.slice(0,16).replace("T"," ")}</time>
+                <span>{r.score_delta || 0} pts</span>
+              </span>
               <span aria-hidden>⌄</span>
             </summary>
             <div className="hub-muted mt-3 space-y-1 break-all rounded-xl bg-zinc-900 p-3">

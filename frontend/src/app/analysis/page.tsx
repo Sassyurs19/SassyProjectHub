@@ -1,5 +1,6 @@
 "use client";
 
+import "../mobile-reports.css";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
@@ -38,6 +39,7 @@ export default function AnalysisPage() {
   const [syncing, setSyncing] = useState(false);
   const [lines, setLines] = useState<string[]>([]);
   const [progress, setProgress] = useState({ current: 0, total: 0 });
+  const [selectedDate, setSelectedDate] = useState("");
   const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
@@ -106,6 +108,7 @@ export default function AnalysisPage() {
 
   if (loading) return <LoadingScreen />;
   const trend = data?.daily_trend || [];
+  const selectedDay = trend.find(d => d.date === selectedDate) ?? trend[trend.length - 1];
   const peak = Math.max(1, ...trend.map(d => d.success + d.failed));
   const rankings = (data?.leaderboard || []).filter(a => a.has_private_key && a.metamask_address)
     .map((a, i) => ({ ...a, position: i + 1 }))
@@ -114,7 +117,7 @@ export default function AnalysisPage() {
   return (
     <div className="min-h-screen">
       <Navbar user={user} />
-      <main className="hub-main">
+      <main className="hub-main report-phone analysis-phone">
         <header className="hub-head">
           <div>
             <h1 className="hub-title">Analysis</h1>
@@ -129,7 +132,7 @@ export default function AnalysisPage() {
         <RunPanel lines={lines} progress={progress} busy={syncing} close={() => setLines([])} />
         {data && <>
           {/* 14-Day Activity Chart + Project Breakdown */}
-          <div className="grid gap-4 sm:gap-6 lg:grid-cols-12">
+          <div className="report-charts grid gap-4 sm:gap-6 lg:grid-cols-12">
             <div className="rounded-2xl bg-[#070709]/95 p-4 sm:p-6 lg:col-span-7">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -148,13 +151,17 @@ export default function AnalysisPage() {
                 </div>
               </div>
 
-              <div className="flex h-44 items-end gap-1.5 pt-4 sm:h-48 sm:gap-2">
+              <div className="daily-bars flex h-44 items-end gap-1.5 pt-4 sm:h-48 sm:gap-2">
                 {trend.map((day, idx) => {
                   const total = day.success + day.failed;
                   const successH = Math.round((day.success / peak) * 100);
                   const failedH = Math.round((day.failed / peak) * 100);
                   return (
-                    <div key={day.date} className="flex flex-1 flex-col items-center gap-2">
+                    <div key={day.date} className="relative flex flex-1 flex-col items-center gap-2">
+                      <button type="button" className="absolute inset-0 z-10 sm:hidden"
+                        aria-label={`${day.date}, ${day.success} successful, ${day.failed} failed`}
+                        aria-pressed={selectedDay?.date === day.date}
+                        onClick={() => setSelectedDate(day.date)} />
                       <div className="flex h-32 w-full flex-col justify-end gap-0.5 sm:h-36">
                         {day.failed > 0 && (
                           <div
@@ -184,6 +191,11 @@ export default function AnalysisPage() {
                   );
                 })}
               </div>
+            {selectedDay && <div className="day-readout sm:hidden" aria-live="polite">
+                <time dateTime={selectedDay.date}>{selectedDay.date.slice(5)}</time>
+                <span>{selectedDay.success} successful</span>
+                <span className="text-rose-300">{selectedDay.failed} failed</span>
+              </div>}
             </div>
 
             <div className="rounded-2xl bg-[#070709]/95 p-4 sm:p-6 lg:col-span-5">
@@ -197,7 +209,7 @@ export default function AnalysisPage() {
                   return (
                     <Link href={`/project?slug=${encodeURIComponent(proj.slug)}`}
                       key={proj.slug}
-                      className="block rounded-xl bg-black/80 p-3.5"
+                      className="project-line block rounded-xl bg-black/80 p-3.5"
                     >
                       <div className="mb-1.5 flex items-center justify-between text-xs">
                         <span className="inline-flex items-center gap-2 font-semibold text-white">
