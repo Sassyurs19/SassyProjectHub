@@ -128,35 +128,109 @@ export default function AnalysisPage() {
         {error && <p role="alert" className="text-rose-300">{error}</p>}
         <RunPanel lines={lines} progress={progress} busy={syncing} close={() => setLines([])} />
         {data && <>
-          <div className="grid gap-4 md:grid-cols-2">
-            <section className="hub-card p-5">
-              <div className="hub-head"><h2 className="font-semibold">Recent activity</h2><Link href="/history" className="hub-muted hover:text-white">History →</Link></div>
-              <div className="hub-muted mt-1">Last 14 days · UTC</div>
-              <div className="mt-5 flex h-28 items-end gap-1.5">
-                {trend.map(d => <div key={d.date} tabIndex={0} className="group relative flex h-full flex-1 flex-col justify-end rounded bg-zinc-900"
-                  aria-label={`${d.date}, ${d.success} successful, ${d.failed} failed`}>
-                  <span className="absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded bg-zinc-700 p-1 text-xs group-hover:block group-focus:block">{d.date.slice(5)} · {d.success} OK / {d.failed} failed</span>
-                  <div className="bg-rose-400" style={{height: d.failed / peak * 100 + "%"}}/>
-                  <div className="bg-emerald-400" style={{height: d.success / peak * 100 + "%"}}/>
-                </div>)}
+          {/* 14-Day Activity Chart + Project Breakdown */}
+          <div className="grid gap-4 sm:gap-6 lg:grid-cols-12">
+            <div className="rounded-2xl bg-[#070709]/95 p-4 sm:p-6 lg:col-span-7">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-white">14-Day Buzz Activity</h2>
+                  <p className="font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">
+                    Daily confirmed vs failed check-ins (UTC)
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 font-[family-name:var(--font-mono)] text-[10px]">
+                  <span className="inline-flex items-center gap-1 text-white">
+                    <span className="h-2 w-2 rounded-sm bg-white" /> SUCCESS
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-rose-400">
+                    <span className="h-2 w-2 rounded-sm bg-rose-500" /> FAILED
+                  </span>
+                </div>
               </div>
-              <div className="hub-head hub-muted mt-3"><span>{trend[0]?.date.slice(5)}</span>
-                <span><span className="text-emerald-300">{trend.reduce((n,d)=>n+d.success,0)} successful</span> · <span className="text-rose-300">{trend.reduce((n,d)=>n+d.failed,0)} failed</span></span>Today</div>
-            </section>
-            <section className="hub-card p-5">
-              <h2 className="font-semibold">Project breakdown</h2>
-              <div className="hub-muted mt-1">Check-ins today</div>
-              <div className="mt-3 max-h-44 space-y-4 overflow-y-auto">
-                {data.projects.map(p => <Link href={`/project?slug=${encodeURIComponent(p.slug)}`} key={p.slug} className="block rounded-lg bg-zinc-900 p-3">
-                  <div className="hub-head text-sm"><strong>{p.name}</strong><span>{p.total_score} pts</span></div>
-                  <div className="mt-2 flex items-center gap-4">
-                    <div className="h-1.5 flex-1 overflow-hidden rounded bg-zinc-700"><div className="h-full bg-indigo-300" style={{width: 100 * p.checked_in_today / (p.total_accounts || 1) + "%"}} /></div>
-                    <span className="hub-muted">{p.checked_in_today} / {p.total_accounts}</span>
-                  </div>
-                </Link>)}
-                {!data.projects.length && <p className="hub-muted">No projects yet.</p>}
+
+              <div className="flex h-44 items-end gap-1.5 pt-4 sm:h-48 sm:gap-2">
+                {trend.map((day, idx) => {
+                  const total = day.success + day.failed;
+                  const successH = Math.round((day.success / peak) * 100);
+                  const failedH = Math.round((day.failed / peak) * 100);
+                  return (
+                    <div key={day.date} className="flex flex-1 flex-col items-center gap-2">
+                      <div className="flex h-32 w-full flex-col justify-end gap-0.5 sm:h-36">
+                        {day.failed > 0 && (
+                          <div
+                            title={`${day.date}: ${day.failed} failed`}
+                            className="w-full rounded-t bg-rose-500/80"
+                            style={{ height: `${Math.max(4, failedH)}%` }}
+                          />
+                        )}
+                        {day.success > 0 ? (
+                          <div
+                            title={`${day.date}: ${day.success} success (+${day.score} pts)`}
+                            className="w-full rounded-t bg-white transition-all"
+                            style={{ height: `${Math.max(6, successH)}%` }}
+                          />
+                        ) : (
+                          total === 0 && <div className="h-1 w-full rounded bg-zinc-900" />
+                        )}
+                      </div>
+                      <span
+                        className={`font-[family-name:var(--font-mono)] text-[9px] text-zinc-500 ${
+                          idx % 2 === 1 ? "hidden sm:inline" : ""
+                        }`}
+                      >
+                        {day.date.slice(5)}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
-            </section>
+            </div>
+
+            <div className="rounded-2xl bg-[#070709]/95 p-4 sm:p-6 lg:col-span-5">
+              <h2 className="mb-4 text-sm font-semibold text-white">Project Breakdown</h2>
+              <div className="space-y-3">
+                {(data?.projects || []).map((proj) => {
+                  const pct =
+                    proj.total_accounts > 0
+                      ? Math.round((proj.checked_in_today / proj.total_accounts) * 100)
+                      : 0;
+                  return (
+                    <Link href={`/project?slug=${encodeURIComponent(proj.slug)}`}
+                      key={proj.slug}
+                      className="block rounded-xl bg-black/80 p-3.5"
+                    >
+                      <div className="mb-1.5 flex items-center justify-between text-xs">
+                        <span className="inline-flex items-center gap-2 font-semibold text-white">
+                          {proj.slug === "4dlabs" && (
+                            <img
+                              src="/4dlabs-logo.png"
+                              alt={proj.name}
+                              className="h-4 w-4 object-contain"
+                            />
+                          )}
+                          {proj.name}
+                        </span>
+                        <span className="font-[family-name:var(--font-mono)] text-zinc-200">
+                          {fmtPts(proj.total_score)} pts
+                        </span>
+                      </div>
+                      <div className="mb-2 flex justify-between font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
+                        <span>{proj.chain}</span>
+                        <span>
+                          {proj.checked_in_today}/{proj.total_accounts} DONE ({pct}%)
+                        </span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-zinc-900">
+                        <div
+                          className="h-full rounded-full bg-white"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
           </div>
           <section className="hub-card">
             <div className="hub-head p-5">
