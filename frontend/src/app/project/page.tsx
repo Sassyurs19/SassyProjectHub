@@ -48,7 +48,7 @@ function ProjectWorkspaceInner() {
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<"all" | "pending" | "done">("all");
+  const [filter, setFilter] = useState<"all" | "pending" | "done" | "verified">("all");
   const [sortBy, setSortBy] = useState<"name" | "points">("name");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
@@ -57,6 +57,7 @@ function ProjectWorkspaceInner() {
   // Buzz & Verify state
   const [region, setRegion] = useState("ASN");
   const [buzzingAll, setBuzzingAll] = useState(false);
+  const [verifiedPending, setVerifiedPending] = useState<string[] | null>(null);
   const [verifyingAll, setVerifyingAll] = useState(false);
   const [buzzingSingleId, setBuzzingSingleId] = useState<string | null>(null);
   const [buzzProgress, setBuzzProgress] = useState<{ current: number; total: number }>({
@@ -135,6 +136,7 @@ function ProjectWorkspaceInner() {
   const filteredAccounts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return accounts.filter((a) => {
+      if (filter === "verified" && (a.checked_in_today || !verifiedPending?.includes(a.id))) return false;
       if (filter === "pending" && a.checked_in_today) return false;
       if (filter === "done" && !a.checked_in_today) return false;
       if (!q) return true;
@@ -147,7 +149,7 @@ function ProjectWorkspaceInner() {
         a.twitter_name.toLowerCase().includes(q)
       );
     });
-  }, [accounts, filter, search]);
+  }, [accounts, filter, search, verifiedPending]);
 
   const readyToBuzzCount = accounts.filter(
     (a) => !a.checked_in_today && a.has_private_key && Boolean(a.metamask_address)
@@ -169,7 +171,8 @@ function ProjectWorkspaceInner() {
 
   async function runBuzz(options: { singleId?: string | null; selectedOnly?: boolean }) {
     const { singleId = null, selectedOnly = false } = options;
-    const selectedList = selectedOnly ? Array.from(checkedIds) : null;
+    const selectedList = singleId ? null : pendingTargets.map(a => a.id);
+    if (!singleId && !selectedList?.length) return;
 
     if (singleId) {
       setBuzzingSingleId(singleId);
@@ -231,6 +234,9 @@ function ProjectWorkspaceInner() {
 
   async function runVerify(selectedOnly = false) {
     const selectedList = selectedOnly ? Array.from(checkedIds) : null;
+    const pending: string[] = [];
+    setVerifiedPending([]);
+    if (filter === "verified") setFilter("all");
     setVerifyingAll(true);
     setBuzzProgress({ current: 0, total: selectedList?.length || accounts.length });
     setBuzzLogs(["> Verifying wallets live on dapp.4dlabs.space & BSC Mainnet..."]);
@@ -251,6 +257,7 @@ function ProjectWorkspaceInner() {
             setBuzzLogs(prev => [...prev, `Processing ${ev.profile_name || ev.index}`]);
           } else if (ev.type === "result") {
             setBuzzProgress(prev => ({ ...prev, current: prev.current + 1 }));
+            if (ev.status === "VerifiedPending" && ev.profile_id) pending.push(ev.profile_id);
             const parts: string[] = [];
             if (ev.website_score !== undefined && ev.website_score !== null) {
               parts.push(`4D Points: ${ev.website_score}`);
@@ -283,6 +290,11 @@ function ProjectWorkspaceInner() {
         }
       );
       await reload();
+      setVerifiedPending(pending);
+      if (pending.length) {
+        setFilter("verified");
+        setSearch("");
+      }
     } catch (err) {
       setBuzzLogs((prev) => [
         ...prev,
@@ -301,7 +313,9 @@ function ProjectWorkspaceInner() {
   const busy = buzzingAll || verifyingAll || !!buzzingSingleId || deleting;
   const selected = checkedIds.size;
   const completed = accounts.length - readyToBuzzCount;
-  const canBuzz = accounts.some(a => !a.checked_in_today && (!selected || checkedIds.has(a.id)));
+  const pendingTargets = accounts.filter(a => !a.checked_in_today &&
+    (selected ? checkedIds.has(a.id) : verifiedPending === null || verifiedPending.includes(a.id)));
+  const canBuzz = pendingTargets.length > 0;
   return (
     <div className="min-h-screen">
       <Navbar user={user} />
@@ -324,17 +338,24 @@ function ProjectWorkspaceInner() {
               {REGIONS.map(r => <option key={r.code} value={r.code}>{r.label}</option>)}
             </select>
             <button className="hub-btn hub-primary" disabled={busy || !canBuzz} onClick={() => runBuzz({ selectedOnly: !!selected })}>
-              <Zap size={15}/>{buzzingAll ? "Running..." : selected ? `Buzz selected (${selected})` : "Buzz all"}
+              <Zap size={15}/>{buzzingAll ? "Running..." : selected ? `Buzz selected (${pendingTargets.length})` : `Buzz all pending (${pendingTargets.length})`}
             </button>
           </div>
         </div>}
+        {verifiedPending !== null && !busy && !selected && (
+          <div className="hub-head hub-muted" role="status">
+            <span>{pendingTargets.length} confirmed pending in the last verification. Buzz all targets only these wallets.</span>
+            <button className="underline" onClick={() => { setVerifiedPending(null); setFilter("all"); }}>Show all wallets</button>
+          </div>
+        )}
         <RunPanel lines={buzzLogs} progress={buzzProgress} busy={busy} close={() => setBuzzLogs([])} />
         <section className="hub-card">
           <div className="hub-head p-4">
             <input aria-label="Search profiles" placeholder="Search name, wallet or email" className="hub-field w-full sm:w-72"
               value={search} onChange={e => { setSearch(e.target.value); setCheckedIds(new Set()); }} />
             <div className="flex flex-wrap gap-2">
-              <select aria-label="Check-in filter" className="hub-field" value={filter} onChange={e => { setFilter(e.target.value as typeof filter); setCheckedIds(new Set()); }}>
+              <select aria-label="Check-in filter" className="hub-field" value={filter} onChange={e => { setFilter(e.target.value as typeof filter); if (e.target.value !== "verified") setVerifiedPending(null); setCheckedIds(new Set()); }}>
+                {verifiedPending !== null && <option value="verified">Verified pending ({accounts.filter(a => !a.checked_in_today && verifiedPending.includes(a.id)).length})</option>}
                 <option value="all">All ({accounts.length})</option><option value="done">Checked in ({completed})</option>
                 <option value="pending">Pending ({readyToBuzzCount})</option>
               </select>

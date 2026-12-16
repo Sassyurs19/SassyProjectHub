@@ -874,6 +874,12 @@ def sync_verified_checkin(
                 }
             )
 
+    else:
+        updates.update(last_status="Pending", last_error="")
+        if prev_date == today:
+            # A stale local completion would otherwise block a verified retry.
+            updates.update(last_checkin_date="", last_checkin_at="", last_tx_hash="")
+
     acct_ref.set(updates, merge=True)
     refreshed = acct_ref.get().to_dict() or {}
     raw_total = float(refreshed.get("total_score", 0) or 0)

@@ -738,8 +738,13 @@ def _execute_buzz_sequence(
                     }
                     continue
             except Exception:
-                # If verification endpoint temporarily errors, proceed cautiously or let on-chain execute.
-                pass
+                del pk
+                skipped_count += 1
+                yield {
+                    "type": "result", "profile_id": pid, "profile_name": pname,
+                    "status": "Skipped", "reason": "Verification unavailable. Retry Verify with 4DLabs.",
+                }
+                continue
 
         outcome = adapter.perform_buzz(
             private_key=pk,

@@ -152,6 +152,8 @@ def verify_via_4dlabs_website(private_key: str, expected_address: str) -> dict[s
         )
         r_status.raise_for_status()
         status_json = r_status.json()
+        if status_json.get("checked_in_today") not in (0, 1, "0", "1"):
+            raise ValueError("4DLabs returned an unknown check-in status.")
 
         website_score: float | None = None
         checkin_score: float | None = None
@@ -199,7 +201,7 @@ def verify_via_4dlabs_website(private_key: str, expected_address: str) -> dict[s
 
     return {
         "verified": True,
-        "checked_in_today": bool(status_json.get("checked_in_today", 0)),
+        "checked_in_today": status_json["checked_in_today"] in (1, "1"),
         "last_location": status_json.get("last_checkin_location") or "",
         "website_score": website_score,
         "checkin_score": checkin_score,
@@ -329,6 +331,8 @@ def verify_checked_in_today(
             pass
 
     already_done = bool(website_res["checked_in_today"] or onchain_tx)
+    if not already_done and not website_res["verified"]:
+        raise ValueError("Could not verify check-in. Please retry verification.")
     source_parts = []
     if website_res["checked_in_today"]:
         source_parts.append("dapp.4dlabs.space")
