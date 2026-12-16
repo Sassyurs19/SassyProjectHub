@@ -167,3 +167,19 @@ body {
 .animate-drift-beam {
   animation: drift-beam 9s linear infinite;
 }
+
+@layer components {
+  .hub-main { @apply mx-auto max-w-6xl space-y-5 px-4 pb-28 pt-6 sm:px-6 sm:pt-9; }
+  .hub-head { @apply flex flex-wrap items-center justify-between gap-3; }
+  .hub-title { @apply text-2xl font-semibold tracking-tight sm:text-3xl; }
+  .hub-card { @apply min-w-0 rounded-2xl border border-zinc-800 bg-zinc-950; }
+  .hub-muted { @apply text-xs leading-5 text-zinc-400; }
+  .hub-btn,.hub-field { @apply min-h-10 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100; }
+  .hub-btn { @apply inline-flex items-center justify-center gap-2 font-medium transition hover:border-zinc-600 disabled:cursor-not-allowed disabled:opacity-40; }
+  .hub-primary { @apply border-white bg-white text-black hover:bg-zinc-200; }
+  .hub-field { @apply min-w-0 focus:border-zinc-500; }
+  .hub-row { @apply border-t border-zinc-800/80 px-4 py-3 text-sm tabular-nums hover:bg-white/[0.025] sm:px-5; }
+  .hub-empty { @apply p-6 text-center text-sm text-zinc-400; }
+  .hub-main :focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+  .hub-main input[type=checkbox] { accent-color: #a5b4fc; width: 16px; height: 16px; }
+}

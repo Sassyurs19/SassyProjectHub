@@ -93,23 +93,41 @@ def touch_user_and_seed_defaults(uid: str, email: str, name: str) -> None:
         )
 
 
+def _wallet_ready(data: dict[str, Any]) -> bool:
+    return bool(data.get("has_private_key") and data.get("encrypted_private_key")
+                and Web3.is_address(data.get("metamask_address") or ""))
+
+
+def _validate_saved_pair(uid, existing, address, new_key):
+    if (not new_key and existing.get("encrypted_private_key") and address
+            and address.lower() != (existing.get("metamask_address") or "").lower()):
+        saved = decrypt_secret(get_settings().master_encryption_key, uid, existing["encrypted_private_key"])
+        normalize_evm_private_key(saved, expected_address=address)
+
+
+def _ready_ids(user_ref) -> set[str]:
+    return {doc.id for doc in user_ref.collection("profiles").stream()
+            if _wallet_ready(doc.to_dict() or {})}
+
+
 def list_projects(uid: str) -> list[dict[str, Any]]:
     """Return all user projects enriched with live check-in & score totals."""
     db = get_firestore_client()
     uref = _user_ref(db, uid)
     today = _today_utc_str()
 
+    ready = _ready_ids(uref)
     projects_out: list[dict[str, Any]] = []
     for pdoc in uref.collection("projects").stream():
         pdata = pdoc.to_dict() or {}
         slug = pdata.get("slug") or pdoc.id
-        accounts = [adoc.to_dict() or {} for adoc in pdoc.reference.collection("accounts").stream()]
+        accounts = [adoc.to_dict() or {} for adoc in pdoc.reference.collection("accounts").stream() if adoc.id in ready]
         enabled_accounts = [a for a in accounts if a.get("enabled", True)]
         checked_today = sum(
             1 for a in enabled_accounts if a.get("last_checkin_date") == today
         )
         total_score = sum(float(a.get("total_score", 0) or 0) for a in enabled_accounts)
-        total_score_out: int | float = int(total_score) if total_score.is_integer() else round(total_score, 2)
+        total_score_out: int | float = int(total_score) if float(total_score).is_integer() else round(total_score, 2)
         projects_out.append(
             {
                 "slug": slug,
@@ -196,8 +214,9 @@ def get_project_workspace(uid: str, slug: str) -> dict[str, Any]:
     today = _today_utc_str()
 
     profiles_map: dict[str, dict[str, Any]] = {
-        doc.id: _sanitize_profile(doc.id, doc.to_dict() or {})
+        doc.id: _sanitize_profile(doc.id, data)
         for doc in uref.collection("profiles").stream()
+        if _wallet_ready(data := doc.to_dict() or {})
     }
     accounts_map: dict[str, dict[str, Any]] = {
         doc.id: (doc.to_dict() or {})
@@ -458,10 +477,18 @@ def import_profiles_csv(
                     merged_profile["has_private_key"] = True
                     if auto_derive_address and not raw_mm:
                         merged_profile["metamask_address"] = derived_addr
-                    keys_saved += 1
                 except ValueError as exc:
                     key_errors.append(f"{profile_name}: {exc}")
+                    continue
 
+            try:
+                _validate_saved_pair(uid, existing, raw_mm, merged_profile.get("encrypted_private_key"))
+            except ValueError:
+                key_errors.append(f"{profile_name}: saved key does not match address")
+                continue
+            if not _wallet_ready({**existing, **merged_profile}):
+                key_errors.append(f"{profile_name}: skipped, missing address or private key")
+                continue
             if not existing_snap.exists:
                 merged_profile.update(created_at=_utc_iso(), referral_id=merged_profile.get("referral_id", ""),
                                       buzz_status="Skipped", last_buzz_time=None)
@@ -470,6 +497,8 @@ def import_profiles_csv(
                 updated += 1
 
             prof_ref.set(merged_profile, merge=True)
+            if raw_pk:
+                keys_saved += 1
 
             acct_ref = pdoc_ref.collection("accounts").document(pid)
             if not acct_ref.get().exists:
@@ -562,6 +591,9 @@ def import_profiles_csv(
                 "has_private_key": True,
                 "updated_at": _utc_iso(),
             }
+            if not existing_addr and not auto_derive_address:
+                key_errors.append(f"{ref.id}: missing MetaMask address")
+                continue
             if auto_derive_address and not existing_addr:
                 updates["metamask_address"] = derived_addr
             ref.set(updates, merge=True)
@@ -617,6 +649,9 @@ def update_profile_details(uid: str, profile_id: str, payload: dict[str, Any]) -
         )
         updates["has_private_key"] = True
 
+    _validate_saved_pair(uid, existing, target_mm, raw_pk)
+    if not _wallet_ready({**existing, **updates}):
+        raise ValueError("A MetaMask address and matching private key are required.")
     prof_ref.set(updates, merge=True)
     refreshed = prof_ref.get().to_dict() or {}
     return _sanitize_profile(profile_id, refreshed)
@@ -900,6 +935,9 @@ def create_manual_profile(
         "has_private_key": has_key,
         "updated_at": _utc_iso(),
     }
+    _validate_saved_pair(uid, existing, raw_mm, raw_pk)
+    if not _wallet_ready({**doc_data, "encrypted_private_key": enc_pk}):
+        raise ValueError("A MetaMask address and matching private key are required.")
     if payload.get("referral_id"):
         doc_data["referral_id"] = payload["referral_id"]
     if enc_pk:
@@ -954,12 +992,14 @@ def delete_profile(uid: str, profile_id: str) -> None:
     prof_ref = uref.collection("profiles").document(profile_id)
     if not prof_ref.get().exists:
         raise KeyError(f"Profile '{profile_id}' not found.")
+    batch = db.batch()
     for pdoc in uref.collection("projects").stream():
-        pdoc.reference.collection("accounts").document(profile_id).delete()
-    prof_ref.delete()
+        batch.delete(pdoc.reference.collection("accounts").document(profile_id))
+    batch.delete(prof_ref)
+    batch.commit()
 
 
-def list_all_profiles(uid: str) -> list[dict[str, Any]]:
+def list_all_profiles(uid: str, *, ready_only: bool = False) -> list[dict[str, Any]]:
     """Return all profiles across the account enriched with aggregated scores & projects."""
     db = get_firestore_client()
     uref = _user_ref(db, uid)
@@ -967,7 +1007,11 @@ def list_all_profiles(uid: str) -> list[dict[str, Any]]:
 
     profiles: dict[str, dict[str, Any]] = {}
     for doc in uref.collection("profiles").stream():
-        clean = _sanitize_profile(doc.id, doc.to_dict() or {})
+        data = doc.to_dict() or {}
+        if ready_only and not _wallet_ready(data):
+            continue
+        clean = _sanitize_profile(doc.id, data)
+        clean["wallet_ready"] = _wallet_ready(data)
         clean["total_score"] = 0
         clean["checkin_score"] = None
         clean["social_score"] = None
@@ -1058,7 +1102,7 @@ def list_global_history(uid: str, limit: int = 200) -> list[dict[str, Any]]:
 def get_analysis_overview(uid: str) -> dict[str, Any]:
     """Compute cross-project analytics, 14-day trend, gas totals, and leaderboard."""
     projects = list_projects(uid)
-    profiles = list_all_profiles(uid)
+    profiles = list_all_profiles(uid, ready_only=True)
     history = list_global_history(uid, limit=500)
 
     today_dt = _utc_now().date()
@@ -1141,11 +1185,12 @@ def collect_pending_reminders() -> list[dict[str, Any]]:
     for udoc in db.collection("users").stream():
         udata = udoc.to_dict() or {}
         email = udata.get("email", "")
+        ready = _ready_ids(udoc.reference)
         for pdoc in udoc.reference.collection("projects").stream():
             pdata = pdoc.to_dict() or {}
             if not pdata.get("reminder_enabled", True):
                 continue
-            accounts = [a.to_dict() or {} for a in pdoc.reference.collection("accounts").stream()]
+            accounts = [a.to_dict() or {} for a in pdoc.reference.collection("accounts").stream() if a.id in ready]
             enabled = [a for a in accounts if a.get("enabled", True)]
             pending = sum(1 for a in enabled if a.get("last_checkin_date") != today)
             if pending > 0:

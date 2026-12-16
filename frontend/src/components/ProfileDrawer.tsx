@@ -112,7 +112,7 @@ export function ProfileDrawer({
 
   async function handleDeleteProfile() {
     if (!account) return;
-    if (!window.confirm(`Delete profile "${account.profile_name}" from SassyProject Hub?`)) {
+    if (!window.confirm(`Delete profile "${account.profile_name}" and its stored key from ALL projects? Make sure you have a separate backup. History will remain.`)) {
       return;
     }
     setSaving(true);

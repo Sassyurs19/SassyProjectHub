@@ -60,17 +60,17 @@ export function Navbar({ user }: { user: UserProfile | null }) {
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-zinc-800/60 bg-black/65 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-zinc-800/60 bg-zinc-950/95 backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:h-16 sm:gap-4 sm:px-6">
-          <div className="flex items-center gap-7">
+          <div className="flex items-center gap-4">
             <Link href={user ? "/projects" : "/"} className="flex items-center gap-2.5">
               <img
                 src="/logo.png"
-                alt="SassyProject Hub"
+                alt="Project Hub"
                 className="h-8 w-8 shrink-0 object-contain drop-shadow-[0_2px_10px_rgba(255,255,255,0.2)] sm:h-9 sm:w-9"
               />
               <span className="text-sm font-semibold tracking-tight text-white">
-                SassyProject Hub
+                Project Hub
               </span>
             </Link>
 
@@ -83,8 +83,8 @@ export function Navbar({ user }: { user: UserProfile | null }) {
                   return (
                     <Link
                       key={href}
-                      href={href}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                      href={href} aria-current={active ? "page" : undefined}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
                         active
                           ? "bg-white/[0.12] text-white ring-1 ring-zinc-800"
                           : "text-zinc-400 hover:bg-zinc-900/80 hover:text-white"
@@ -100,7 +100,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
           </div>
 
           <div className="flex items-center gap-2.5 sm:gap-3">
-            <div className="hidden items-center gap-1.5 font-[family-name:var(--font-mono)] text-[11px] text-zinc-400 sm:flex">
+            <div className="hidden items-center gap-1.5 font-[family-name:var(--font-mono)] text-[11px] text-zinc-400 xl:flex">
               <Clock className="h-3.5 w-3.5 text-zinc-400" />
               <span className="text-zinc-500">UTC</span>
               <span className="font-medium text-zinc-200">{countdown}</span>
@@ -130,7 +130,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
                       {(user.name || user.email || "U").slice(0, 1).toUpperCase()}
                     </span>
                   )}
-                  <span className="hidden max-w-[130px] truncate text-xs font-medium text-zinc-200 sm:inline">
+                  <span className="hidden max-w-[100px] truncate text-xs font-medium text-zinc-200 lg:inline">
                     {user.name || user.email}
                   </span>
                   <ChevronDown
@@ -152,7 +152,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
                       <div className="truncate font-[family-name:var(--font-mono)] text-[10px] text-zinc-400">
                         {user.email}
                       </div>
-                      <div className="mt-1.5 flex items-center gap-1.5 font-[family-name:var(--font-mono)] text-[10px] text-zinc-500 sm:hidden">
+                      <div className="mt-1.5 flex items-center gap-1.5 font-[family-name:var(--font-mono)] text-[10px] text-zinc-500 xl:hidden">
                         <Clock className="h-3 w-3" />
                         <span>UTC RESET IN {countdown}</span>
                       </div>
@@ -204,7 +204,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
               return (
                 <Link
                   key={href}
-                  href={href}
+                  href={href} aria-current={active ? "page" : undefined}
                   className={`flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-medium transition ${
                     active
                       ? "bg-white/[0.12] text-white ring-1 ring-zinc-800"

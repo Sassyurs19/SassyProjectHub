@@ -30,6 +30,7 @@ export default function ProfilesPage() {
   const [profiles, setProfiles] = useState<GlobalProfileRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [incomplete, setIncomplete] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -46,6 +47,7 @@ export default function ProfilesPage() {
       return;
     }
     const auth = getFirebaseAuth();
+    setIncomplete(new URLSearchParams(window.location.search).get("view") === "incomplete");
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       if (!fbUser) {
         router.replace("/");
@@ -64,8 +66,9 @@ export default function ProfilesPage() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return profiles;
-    return profiles.filter(
+    const list = profiles.filter(p => (p.wallet_ready ?? Boolean(p.has_private_key && p.metamask_address)) !== incomplete);
+    if (!q) return list;
+    return list.filter(
       (p) =>
         p.profile_name.toLowerCase().includes(q) ||
         p.chrome_dir.toLowerCase().includes(q) ||
@@ -75,7 +78,7 @@ export default function ProfilesPage() {
         p.metamask_address.toLowerCase().includes(q) ||
         p.phantom_address.toLowerCase().includes(q)
     );
-  }, [profiles, search]);
+  }, [profiles, search, incomplete]);
 
   const selectedDrawerRow: AccountRow | null = useMemo(() => {
     const found = profiles.find((p) => p.id === selectedId);
@@ -94,7 +97,7 @@ export default function ProfilesPage() {
   }, [profiles, selectedId]);
 
   if (loading) {
-    return <LoadingScreen title="SASSYPROJECT HUB" subtitle="LOADING PROFILES..." />;
+    return <LoadingScreen title="PROJECT HUB" subtitle="LOADING PROFILES..." />;
   }
 
   return (
@@ -108,7 +111,7 @@ export default function ProfilesPage() {
               Profiles Directory
             </h1>
             <p className="text-xs text-zinc-400 sm:text-sm">
-              All Chrome profiles, socials, MetaMask &amp; Phantom IDs, and encrypted private keys.
+              {incomplete ? "Incomplete profiles are excluded from all bot actions." : "Active wallets have a MetaMask address and a saved private key."}
             </p>
           </div>
 
@@ -148,9 +151,12 @@ export default function ProfilesPage() {
           </div>
         )}
 
+        <button className="hub-btn mb-4" onClick={() => setIncomplete(!incomplete)}>
+          {incomplete ? "Back to active wallets" : "Review incomplete profiles"}
+        </button>
         {filtered.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-zinc-800/60 bg-[#050505] py-14 text-center">
-            <p className="text-sm text-white">No profiles saved yet.</p>
+            <p className="text-sm text-white">{incomplete ? "No incomplete profiles found." : "No matching active profiles."}</p>
             <p className="mt-1 text-xs text-zinc-400">
               Click <strong>Import CSV / Add Manual</strong> above to add profiles with or without
               a CSV.

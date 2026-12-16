@@ -105,6 +105,7 @@ class ReferralBatch(BaseModel):
 
 @app.post("/api/referral/bulk-create-and-buzz")
 def bulk_create_and_buzz(body: ReferralBatch, user: AuthUser = Depends(require_allowed_user)):
+    """Create locally tagged wallets. Success covers Buzz and storage only."""
     slug = "4dlabs"
     touch_user_and_seed_defaults(user.uid, user.email, user.name)
     project = get_project_workspace(user.uid, slug)["project"]
@@ -156,6 +157,7 @@ def bulk_create_and_buzz(body: ReferralBatch, user: AuthUser = Depends(require_a
         "success": len(wallets) == body.wallet_count and history_saved
         and all(w["status"] == "Success" for w in wallets),
         "created_wallets": wallets, "history_saved": history_saved,
+        "referral_submitted": False,
     }
 
 
@@ -888,9 +890,13 @@ def api_gas_send(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     if plan_items:
+        eligible = {a["id"]: a["metamask_address"].lower() for a in workspace["accounts"]
+                    if a.get("enabled", True) and a.get("has_private_key") and a.get("metamask_address")}
         recipients = set()
         has_relay = False
         for hop in plan_items:
+            if eligible.get(hop["profile_id"]) != hop["address"].lower():
+                raise HTTPException(400, "Wallet unavailable or changed. Preview the route again.")
             parent = hop["from_profile_id"]
             if parent != "__funding__":
                 if not parent or parent not in recipients:

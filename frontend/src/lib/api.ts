@@ -219,6 +219,7 @@ export function updateProfile(
 }
 
 export interface GlobalProfileRow {
+  wallet_ready?: boolean;
   id: string;
   profile_name: string;
   chrome_dir: string;
@@ -510,6 +511,7 @@ export function createReferralBatch(referral_code: string, wallet_count: number)
   return apiFetch<{
     success: boolean;
     history_saved: boolean;
+    referral_submitted: boolean;
     created_wallets: {
       address: string;
       referral_id: string;

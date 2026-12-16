@@ -74,7 +74,7 @@ export default function LandingPage() {
   if (checking) {
     return (
       <LoadingScreen
-        title="SASSYPROJECT HUB"
+        title="PROJECT HUB"
         subtitle="INITIALIZING CLOUD CONSOLE..."
       />
     );
@@ -89,11 +89,11 @@ export default function LandingPage() {
           <div className="flex items-center gap-3">
             <img
               src="/logo.png"
-              alt="SassyProject Hub"
+              alt="Project Hub"
               className="h-9 w-9 shrink-0 object-contain drop-shadow-[0_2px_10px_rgba(255,255,255,0.2)]"
             />
             <span className="text-sm font-semibold tracking-tight text-white">
-              SassyProject Hub
+              Project Hub
             </span>
           </div>
 
@@ -169,7 +169,7 @@ export default function LandingPage() {
             ) : (
               <>
                 {!isFirebaseConfigured && (
-                  <div className="w-full rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                  <div className="w-full rounded-xl border border-zinc-700 bg-zinc-900 p-3 text-xs text-zinc-300">
                     Firebase config missing in <code>frontend/.env.local</code>.
                   </div>
                 )}
@@ -229,7 +229,7 @@ export default function LandingPage() {
                 </div>
                 <span className="inline-flex items-center gap-1.5 font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
                   <Terminal className="h-3.5 w-3.5 text-white" />
-                  sassyproject-hub / projects / 4dlabs / buzz-fixture
+                  project-hub / projects / 4dlabs / buzz-fixture
                 </span>
               </div>
               <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold text-emerald-300">
@@ -271,7 +271,7 @@ export default function LandingPage() {
               </div>
 
               <div className="overflow-x-auto rounded-xl border border-zinc-800/60 bg-black p-3.5 font-[family-name:var(--font-mono)] text-[10px] leading-relaxed sm:p-4 sm:text-[11px] md:col-span-7">
-                <div className="mb-2 text-zinc-500">$ sassy-buzz --project 4dlabs --region ASN</div>
+                <div className="mb-2 text-zinc-500">$ buzz --project 4dlabs --region ASN</div>
                 <div className="text-zinc-300">
                   [01/10] Backup 01 (Profile 23) → <span className="text-emerald-400">SUCCESS</span> · +5 pts · 0xbf86...Ce5D
                 </div>
@@ -316,7 +316,7 @@ export default function LandingPage() {
       </section>
 
       <footer className="relative z-10 border-t border-zinc-800/60 bg-black/80 px-4 py-5 text-center font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">
-        SASSYPROJECT HUB · FIREBASE + RENDER · MONOCHROME OPS SUITE
+        Project Hub
       </footer>
     </main>
   );

@@ -66,7 +66,7 @@ export default function UserAccountPage() {
   }
 
   if (loading) {
-    return <LoadingScreen title="SASSYPROJECT HUB" subtitle="LOADING USER PROFILE..." />;
+    return <LoadingScreen title="PROJECT HUB" subtitle="LOADING USER PROFILE..." />;
   }
 
   const kpis = analysis?.kpis;

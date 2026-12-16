@@ -110,6 +110,10 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
 
   async function handleManualSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!privateKey.trim() || (!metamaskAddr.trim() && !autoDeriveManual)) {
+      setError("Enter a private key and a MetaMask address, or enable address derivation.");
+      return;
+    }
     if (!profileName.trim()) {
       setError("Profile Name is required.");
       return;
@@ -414,7 +418,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
 
             <div>
               <label className="mb-1 block text-xs text-zinc-400">
-                Hidden Private Key (Optional, encrypted AES-256-GCM)
+                Private key (required, encrypted)
               </label>
               <input
                 type="password"

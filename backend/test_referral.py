@@ -54,6 +54,9 @@ class ReferralTest(unittest.TestCase):
             response = main.bulk_create_and_buzz(body, user)
             rows = response["created_wallets"]
             self.assertFalse(response["success"])
+            self.assertFalse(response["referral_submitted"])
+            for call in adapter.return_value.perform_buzz.call_args_list:
+                self.assertEqual(set(call.kwargs), {"private_key", "expected_address", "region", "points_per_checkin"})
             self.assertTrue(response["history_saved"])
             self.assertEqual(commit.call_count, 6)
             self.assertEqual([r["status"] for r in rows], ["Success", "Insufficient Gas", "Failed"])

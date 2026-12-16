@@ -80,10 +80,9 @@ export default function ProjectsHubPage() {
   }
 
   if (loading) {
-    return <LoadingScreen title="SASSYPROJECT HUB" subtitle="LOADING PROJECTS..." />;
+    return <LoadingScreen title="PROJECT HUB" subtitle="LOADING PROJECTS..." />;
   }
 
-  const totalPendingAll = projects.reduce((sum, p) => sum + p.pending_today, 0);
   const totalScoreAll = projects.reduce((sum, p) => sum + p.total_score, 0);
   const totalAccountsAll = projects.reduce((sum, p) => sum + p.total_accounts, 0);
   const totalDoneAll = projects.reduce((sum, p) => sum + p.checked_in_today, 0);
@@ -112,12 +111,7 @@ export default function ProjectsHubPage() {
         </div>
 
         {/* Sleek Unified Hairline Strip */}
-        <div className="mb-6 grid grid-cols-2 gap-[1px] overflow-hidden rounded-xl border border-zinc-800/60 bg-zinc-900/60 backdrop-blur-sm sm:grid-cols-4">
-          <SummaryCell
-            label="Daily Reminder"
-            value={totalPendingAll > 0 ? `${totalPendingAll} pending` : "All caught up"}
-            tone={totalPendingAll > 0 ? "amber" : "green"}
-          />
+        <div className="mb-6 grid grid-cols-3 gap-[1px] overflow-hidden rounded-xl border border-zinc-800/60 bg-zinc-900/60 backdrop-blur-sm sm:grid-cols-3">
           <SummaryCell
             label="Checked In Today"
             value={`${totalDoneAll} / ${totalAccountsAll}`}
@@ -183,32 +177,7 @@ export default function ProjectsHubPage() {
                       </div>
                     </div>
 
-                    <span className="inline-flex items-center gap-1.5 font-[family-name:var(--font-mono)] text-[11px]">
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          proj.total_accounts === 0
-                            ? "bg-zinc-500"
-                            : proj.pending_today === 0
-                            ? "bg-emerald-400"
-                            : "bg-amber-400"
-                        }`}
-                      />
-                      <span
-                        className={
-                          proj.total_accounts === 0
-                            ? "text-zinc-400"
-                            : proj.pending_today === 0
-                            ? "text-emerald-300"
-                            : "text-amber-300"
-                        }
-                      >
-                        {proj.total_accounts === 0
-                          ? "Empty"
-                          : proj.pending_today === 0
-                          ? "All done"
-                          : `${proj.pending_today} pending`}
-                      </span>
-                    </span>
+                    {proj.total_accounts > 0 && !proj.pending_today && <span className="text-xs text-emerald-300">Complete</span>}
                   </div>
 
                   <p className="mb-4 text-xs leading-relaxed text-zinc-400">
@@ -287,27 +256,13 @@ export default function ProjectsHubPage() {
   );
 }
 
-function SummaryCell({
-  label,
-  value,
-  tone = "default",
-}: {
-  label: string;
-  value: string;
-  tone?: "default" | "green" | "amber";
-}) {
-  const valClass =
-    tone === "green"
-      ? "text-emerald-300"
-      : tone === "amber"
-      ? "text-amber-300"
-      : "text-white";
+function SummaryCell({ label, value }: { label: string; value: string }) {
   return (
     <div className="bg-[#050505]/95 px-4 py-3">
       <div className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
         {label}
       </div>
-      <div className={`mt-1 text-sm font-bold sm:text-base ${valClass}`}>{value}</div>
+      <div className="mt-1 break-words text-sm font-bold text-white sm:text-base">{value}</div>
     </div>
   );
 }

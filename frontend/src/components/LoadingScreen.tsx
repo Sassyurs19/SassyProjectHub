@@ -17,7 +17,7 @@ export function LoadingScreen({
         <div className="animate-pulse-ring pointer-events-none absolute -inset-8 rounded-full bg-white/[0.08] blur-2xl" />
         <img
           src="/logo.png"
-          alt="SassyProject Hub"
+          alt="Project Hub"
           className="animate-float-logo relative h-24 w-24 object-contain drop-shadow-[0_14px_30px_rgba(255,255,255,0.24)] sm:h-28 sm:w-28"
         />
         <div className="animate-shadow-pulse mt-3 h-1.5 w-14 rounded-full bg-white/30 blur-sm" />
