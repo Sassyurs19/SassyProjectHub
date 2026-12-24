@@ -84,6 +84,8 @@ export default function HistoryPage() {
         r.profile_name.toLowerCase().includes(q) ||
         (r.metamask_address || "").toLowerCase().includes(q) ||
         (r.tx_hash || "").toLowerCase().includes(q) ||
+        (r.order_id || "").toLowerCase().includes(q) ||
+        (r.market || "").toLowerCase().includes(q) ||
         r.project_name.toLowerCase().includes(q)
       );
     });
@@ -92,18 +94,33 @@ export default function HistoryPage() {
   const stats = useMemo(() => {
     let ok = 0;
     let fail = 0;
-    let gas = 0;
+    let gasBnb = 0;
+    let txVol = 0;
+    let txFee = 0;
+    let has4d = false;
+    let hasTx = false;
     for (const r of filtered) {
       if (r.status === "Success") ok += 1;
       else if (r.status === "Failed") fail += 1;
-      const f = parseFloat(r.fee_bnb || "0");
-      if (!Number.isNaN(f)) gas += f;
+      if (r.project_slug === "titanx" || r.action) {
+        hasTx = true;
+        txVol += Number(r.volume_usdcx || 0);
+        txFee += Number(r.fee_usdcx || 0);
+      } else {
+        has4d = true;
+        const f = parseFloat(r.fee_bnb || "0");
+        if (!Number.isNaN(f)) gasBnb += f;
+      }
     }
     return {
       total: filtered.length,
       ok,
       fail,
-      gas: gas.toFixed(6),
+      gas: gasBnb.toFixed(6),
+      txVol: txVol.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      txFee: txFee.toFixed(4),
+      has4d,
+      hasTx,
     };
   }, [filtered]);
 
@@ -114,6 +131,14 @@ export default function HistoryPage() {
       "Profile",
       "Address",
       "Region",
+      "Action",
+      "Market",
+      "Side",
+      "Size",
+      "Price",
+      "VolumeUSDCX",
+      "FeeUSDCX",
+      "OrderId",
       "Status",
       "ScoreDelta",
       "FeeBNB",
@@ -129,6 +154,14 @@ export default function HistoryPage() {
           r.profile_name,
           r.metamask_address,
           r.region,
+          r.action || "checkin",
+          r.market || "",
+          r.side || "",
+          r.size || "",
+          r.price || "",
+          String(r.volume_usdcx ?? ""),
+          String(r.fee_usdcx ?? ""),
+          r.order_id || "",
           r.status,
           String(r.score_delta || 0),
           r.fee_bnb || "0",
@@ -188,31 +221,70 @@ export default function HistoryPage() {
           </div>
           <div className="hub-head hub-muted bg-zinc-900 px-5 py-3">
             <span>{stats.total} records · <span className="text-emerald-300">{stats.ok} successful</span> · <span className="text-rose-300">{stats.fail} failed</span></span>
-            <span>{stats.gas} BNB in fees</span>
+            <span>
+              {stats.has4d && `${stats.gas} BNB fees`}
+              {stats.has4d && stats.hasTx && " · "}
+              {stats.hasTx && `$${stats.txVol} Vol ($${stats.txFee} USDCX fees)`}
+            </span>
           </div>
-          {filtered.map(r=><details className="hub-row" key={r.project_slug + r.id}>
-            <summary className="flex cursor-pointer list-none items-center gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-medium">{r.profile_name}</div>
-                <div className="hub-muted truncate"><span className="desktop-time">{r.project_name} · {r.timestamp.slice(0,16).replace("T"," ")}</span>
-                  <span className="hidden phone-time">{r.project_name}</span></div>
-              </div>
-              <span className="hidden w-36 text-right text-zinc-400 sm:inline">{r.fee_bnb || "0"} BNB</span>
-              <span className="hidden w-24 text-right sm:inline">{r.score_delta || 0} pts</span>
-              <span className={`w-20 rounded-full py-1 text-center text-xs ${r.status==="Success" ? "bg-emerald-400/10 text-emerald-300" : r.status==="Failed" ? "bg-rose-400/10 text-rose-300" : "bg-zinc-800 text-zinc-300"}`}>{r.status}</span>
-              <span className="hidden phone-line">
-                <time dateTime={r.timestamp}>{r.timestamp.slice(0,16).replace("T"," ")}</time>
-                <span>{r.score_delta || 0} pts</span>
-              </span>
-              <span aria-hidden>⌄</span>
-            </summary>
-            <div className="hub-muted mt-3 space-y-1 break-all rounded-xl bg-zinc-900 p-3">
-              <p>{r.metamask_address || "No address recorded"}</p>
-              <p>{r.region} · {r.score_delta || 0} pts · {r.fee_bnb || "0"} BNB</p>
-              {r.error && <p className="text-rose-300">{r.error}</p>}
-              {r.tx_hash && <a className="inline-flex items-center gap-1 text-indigo-200 underline" target="_blank" rel="noreferrer" href={`https://bscscan.com/tx/${r.tx_hash}`}>View {shortAddr(r.tx_hash)} on BscScan <ExternalLink size={12}/></a>}
-            </div>
-          </details>)}
+          {filtered.map(r => {
+            const isTx = r.project_slug === "titanx" || Boolean(r.action);
+            return (
+              <details className="hub-row" key={r.project_slug + r.id}>
+                <summary className="flex cursor-pointer list-none items-center gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-medium">
+                      {r.profile_name}
+                      {isTx && r.action && (
+                        <span className="ml-2 font-[family-name:var(--font-mono)] text-[10px] uppercase text-zinc-400">
+                          [{r.action.replace("_", " ")}]
+                        </span>
+                      )}
+                    </div>
+                    <div className="hub-muted truncate">
+                      <span className="desktop-time">{r.project_name} · {r.timestamp.slice(0,16).replace("T"," ")}</span>
+                      <span className="hidden phone-time">{r.project_name}</span>
+                    </div>
+                  </div>
+                  {isTx ? (
+                    <>
+                      <span className="hidden w-36 text-right font-[family-name:var(--font-mono)] text-xs text-zinc-300 sm:inline">
+                        {r.market ? `${r.market} ${(r.side || "").toUpperCase()}` : "Account"}
+                      </span>
+                      <span className="hidden w-24 text-right font-[family-name:var(--font-mono)] text-xs sm:inline">
+                        {r.volume_usdcx ? `$${Number(r.volume_usdcx).toLocaleString()}` : "—"}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="hidden w-36 text-right text-zinc-400 sm:inline">{r.fee_bnb || "0"} BNB</span>
+                      <span className="hidden w-24 text-right sm:inline">{r.score_delta || 0} pts</span>
+                    </>
+                  )}
+                  <span className={`w-20 rounded-full py-1 text-center text-xs ${r.status==="Success" ? "bg-emerald-400/10 text-emerald-300" : r.status==="Failed" ? "bg-rose-400/10 text-rose-300" : "bg-zinc-800 text-zinc-300"}`}>{r.status}</span>
+                  <span className="hidden phone-line">
+                    <time dateTime={r.timestamp}>{r.timestamp.slice(0,16).replace("T"," ")}</time>
+                    <span>{isTx ? (r.volume_usdcx ? `$${Number(r.volume_usdcx).toLocaleString()}` : (r.action || "")) : `${r.score_delta || 0} pts`}</span>
+                  </span>
+                  <span aria-hidden>⌄</span>
+                </summary>
+                <div className="hub-muted mt-3 space-y-1 break-all rounded-xl bg-zinc-900 p-3">
+                  <p>{r.metamask_address || "No address recorded"}</p>
+                  {isTx ? (
+                    <p>
+                      {r.action || "titanx"} {r.market ? `· ${r.market} ${r.side || ""} · size ${r.size || "0"} @ $${r.price || "0"}` : ""}
+                      {r.volume_usdcx ? ` · Vol $${Number(r.volume_usdcx).toLocaleString()} · Fee ${r.fee_usdcx || 0} USDCX` : ""}
+                      {r.order_id ? ` · Order ${r.order_id}` : ""}
+                    </p>
+                  ) : (
+                    <p>{r.region} · {r.score_delta || 0} pts · {r.fee_bnb || "0"} BNB</p>
+                  )}
+                  {r.error && <p className="text-rose-300">{r.error}</p>}
+                  {!isTx && r.tx_hash && <a className="inline-flex items-center gap-1 text-indigo-200 underline" target="_blank" rel="noreferrer" href={`https://bscscan.com/tx/${r.tx_hash}`}>View {shortAddr(r.tx_hash)} on BscScan <ExternalLink size={12}/></a>}
+                </div>
+              </details>
+            );
+          })}
           {!filtered.length && <p className="hub-empty">{rows.length ? "No matches. Reset filters to see all records." : "No activity yet."}</p>}
         </section>
       </main>

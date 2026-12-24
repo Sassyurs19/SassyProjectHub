@@ -1,6 +1,8 @@
 """FastAPI backend for the 4DLabs Multi-Project Web3 Hub (Local + Render)."""
 
 import json
+import random
+import time
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile, status
@@ -18,9 +20,17 @@ from adapters.gas_distributor import (
     build_shuffled_gas_plan,
     stream_shuffled_gas_transfers,
 )
+from adapters.titanx import (
+    TitanXClient,
+    close_market_position,
+    ensure_wallet_session,
+    extract_referral_code,
+    run_wallet_trade_cycle,
+)
 from auth import AuthUser, require_allowed_user
 from config import get_settings
 from store import (
+    clear_titanx_session,
     collect_pending_reminders,
     create_manual_profile,
     create_project,
@@ -29,11 +39,15 @@ from store import (
     get_analysis_overview,
     get_decrypted_key_for_buzz,
     get_project_workspace,
+    get_titanx_session_bundle,
     import_profiles_csv,
     list_all_profiles,
     list_global_history,
     list_projects,
     record_buzz_result,
+    record_titanx_history,
+    save_titanx_session_bundle,
+    sync_titanx_account_stats,
     sync_verified_checkin,
     touch_user_and_seed_defaults,
     update_profile_details,
@@ -845,6 +859,540 @@ def api_buzz_project(
         )
     )
     return {"events": events}
+
+
+class TitanXLoginRequest(BaseModel):
+    profile_id: str | None = None
+    profile_ids: list[str] | None = None
+    referral_code: str = ""
+    force_relogin: bool = False
+
+
+class TitanXTradeRequest(BaseModel):
+    profile_id: str | None = None
+    profile_ids: list[str] | None = None
+    referral_code: str = ""
+    markets: list[str] = Field(
+        default_factory=lambda: ["BTC-USDCX", "ETH-USDCX", "SOL-USDCX", "CC-USDCX"],
+        min_length=1,
+    )
+    min_leverage: int = Field(default=5, ge=1, le=20)
+    max_leverage: int = Field(default=15, ge=1, le=20)
+    size_pct_min: float = Field(default=80.0, ge=5.0, le=99.0)
+    size_pct_max: float = Field(default=96.0, ge=5.0, le=99.0)
+    min_hold_sec: float = Field(default=10.0, ge=0.0, le=3600.0)
+    max_hold_sec: float = Field(default=45.0, ge=0.0, le=3600.0)
+    trades_per_wallet: int = Field(default=2, ge=1, le=50)
+    daily_volume_target: float = Field(default=0.0, ge=0.0)
+    min_balance_usdcx: float = Field(default=25.0, ge=0.0)
+    slippage_bps: int = Field(default=80, ge=5, le=500)
+    min_wallet_delay_sec: float = Field(default=1.5, ge=0.0, le=300.0)
+    max_wallet_delay_sec: float = Field(default=5.0, ge=0.0, le=300.0)
+    shuffled: bool = True
+
+
+class TitanXCloseRequest(BaseModel):
+    profile_id: str | None = None
+    profile_ids: list[str] | None = None
+    slippage_bps: int = Field(default=100, ge=5, le=500)
+
+
+def _require_titanx_workspace(uid: str, slug: str) -> dict[str, Any]:
+    workspace = get_project_workspace(uid, slug)
+    if workspace["project"].get("adapter") != "titanx":
+        raise HTTPException(status_code=400, detail=f"Project '{slug}' is not a TitanX workspace.")
+    return workspace
+
+
+def _login_and_prepare_titanx(
+    uid: str,
+    slug: str,
+    acct: dict[str, Any],
+    *,
+    referral_code: str = "",
+    force_relogin: bool = False,
+) -> tuple[TitanXClient, dict[str, Any], dict[str, Any]]:
+    pid = acct["id"]
+    mm_addr = (acct.get("metamask_address") or "").strip()
+    if not mm_addr or not Web3.is_address(mm_addr) or not acct.get("has_private_key"):
+        raise ValueError("Requires both MetaMask public address and private key.")
+
+    _pdata, pk = get_decrypted_key_for_buzz(uid, pid)
+    if not pk:
+        raise ValueError("Private key not configured.")
+
+    cached = None if force_relogin else get_titanx_session_bundle(uid, slug, pid)
+    client = TitanXClient()
+    try:
+        bundle, meta = ensure_wallet_session(
+            client,
+            pk,
+            mm_addr,
+            cached_bundle=cached,
+            referral_code=referral_code,
+        )
+    except Exception:
+        client.close()
+        raise
+    finally:
+        del pk
+
+    save_titanx_session_bundle(
+        uid,
+        slug,
+        pid,
+        session_id=bundle["session_id"],
+        session_priv_hex=bundle["session_priv_hex"],
+        expires_at=bundle["expires_at"],
+        account_id=bundle["account_id"],
+        party=bundle["party"],
+        referrer_bound=meta["referrer_bound"],
+        code_used=meta["code_used"],
+        own_referral_code=meta["own_referral_code"],
+    )
+    bundle.pop("session_priv_hex", None)
+    return client, bundle, meta
+
+
+def _execute_titanx_login_sync(
+    uid: str,
+    slug: str,
+    body: TitanXLoginRequest,
+):
+    workspace = _require_titanx_workspace(uid, slug)
+    accounts = _select_target_accounts(workspace, slug, body.profile_id, body.profile_ids)
+    clean_ref = extract_referral_code(body.referral_code) if body.referral_code.strip() else ""
+
+    total = len(accounts)
+    yield {"type": "start", "mode": "titanx_login", "total": total, "project": workspace["project"]["name"]}
+
+    ok_count = 0
+    onboard_count = 0
+    fail_count = 0
+
+    for idx, acct in enumerate(accounts, start=1):
+        pid = acct["id"]
+        pname = acct["profile_name"]
+        mm_addr = (acct.get("metamask_address") or "").strip()
+        yield {"type": "progress", "index": idx, "total": total, "profile_id": pid, "profile_name": pname}
+
+        client: TitanXClient | None = None
+        try:
+            client, _bundle, meta = _login_and_prepare_titanx(
+                uid,
+                slug,
+                acct,
+                referral_code=clean_ref,
+                force_relogin=body.force_relogin,
+            )
+            if meta.get("needs_onboard"):
+                onboard_count += 1
+                sync_titanx_account_stats(
+                    uid,
+                    slug,
+                    pid,
+                    {
+                        "needs_onboard": True,
+                        "last_status": "Skipped",
+                        "last_error": "Needs initial Turnstile deposit once on testnet.titanx.cc",
+                    },
+                )
+                record_titanx_history(
+                    uid,
+                    slug,
+                    pid,
+                    pname,
+                    mm_addr,
+                    action="login",
+                    status="Skipped",
+                    error="Wallet not yet onboarded on testnet.titanx.cc",
+                )
+                yield {
+                    "type": "result",
+                    "profile_id": pid,
+                    "profile_name": pname,
+                    "status": "NeedsOnboard",
+                    "reason": "Needs first deposit in browser (Turnstile)",
+                }
+                continue
+
+            snap = client.fetch_account_snapshot()
+            snap["referrer_bound"] = meta["referrer_bound"]
+            snap["code_used"] = meta["code_used"]
+            snap["own_referral_code"] = meta["own_referral_code"]
+            snap["last_status"] = "Success"
+            snap["last_error"] = ""
+            sync_titanx_account_stats(uid, slug, pid, snap)
+
+            if meta.get("fresh_login") or meta.get("newly_bound"):
+                record_titanx_history(
+                    uid,
+                    slug,
+                    pid,
+                    pname,
+                    mm_addr,
+                    action="referral" if meta.get("newly_bound") else "login",
+                    status="Success",
+                    error="",
+                )
+            ok_count += 1
+            yield {
+                "type": "result",
+                "profile_id": pid,
+                "profile_name": pname,
+                "status": "Success",
+                "balance_usdcx": snap["balance_usdcx"],
+                "daily_volume": snap["daily_volume"],
+                "total_volume": snap["total_volume"],
+                "points_total": snap["points_total"],
+                "code_used": meta["code_used"],
+                "newly_bound": bool(meta.get("newly_bound")),
+                "fresh_login": bool(meta.get("fresh_login")),
+            }
+        except Exception as exc:
+            fail_count += 1
+            clear_titanx_session(uid, slug, pid)
+            sync_titanx_account_stats(
+                uid,
+                slug,
+                pid,
+                {"last_status": "Failed", "last_error": str(exc)},
+            )
+            record_titanx_history(
+                uid,
+                slug,
+                pid,
+                pname,
+                mm_addr,
+                action="login",
+                status="Failed",
+                error=str(exc),
+            )
+            yield {
+                "type": "result",
+                "profile_id": pid,
+                "profile_name": pname,
+                "status": "Failed",
+                "error": str(exc),
+            }
+        finally:
+            if client is not None:
+                client.close()
+
+    yield {
+        "type": "done",
+        "mode": "titanx_login",
+        "total": total,
+        "success": ok_count,
+        "skipped": onboard_count,
+        "failed": fail_count,
+    }
+
+
+def _execute_titanx_trade(
+    uid: str,
+    slug: str,
+    body: TitanXTradeRequest,
+):
+    workspace = _require_titanx_workspace(uid, slug)
+    accounts = list(_select_target_accounts(workspace, slug, body.profile_id, body.profile_ids))
+    if body.shuffled and len(accounts) > 1:
+        random.shuffle(accounts)
+
+    clean_ref = extract_referral_code(body.referral_code) if body.referral_code.strip() else ""
+    min_lev = min(body.min_leverage, body.max_leverage)
+    max_lev = max(body.min_leverage, body.max_leverage)
+    pct_min = min(body.size_pct_min, body.size_pct_max)
+    pct_max = max(body.size_pct_min, body.size_pct_max)
+    hold_min = min(body.min_hold_sec, body.max_hold_sec)
+    hold_max = max(body.min_hold_sec, body.max_hold_sec)
+    delay_min = min(body.min_wallet_delay_sec, body.max_wallet_delay_sec)
+    delay_max = max(body.min_wallet_delay_sec, body.max_wallet_delay_sec)
+
+    total = len(accounts)
+    yield {"type": "start", "mode": "titanx_trade", "total": total, "project": workspace["project"]["name"]}
+
+    ok_wallets = 0
+    skipped_wallets = 0
+    fail_wallets = 0
+
+    for idx, acct in enumerate(accounts, start=1):
+        pid = acct["id"]
+        pname = acct["profile_name"]
+        mm_addr = (acct.get("metamask_address") or "").strip()
+        yield {"type": "progress", "index": idx, "total": total, "profile_id": pid, "profile_name": pname}
+
+        client: TitanXClient | None = None
+        wallet_vol = 0.0
+        wallet_trades = 0
+        try:
+            client, _bundle, meta = _login_and_prepare_titanx(uid, slug, acct, referral_code=clean_ref)
+            if meta.get("needs_onboard"):
+                skipped_wallets += 1
+                sync_titanx_account_stats(
+                    uid,
+                    slug,
+                    pid,
+                    {"needs_onboard": True, "last_status": "Skipped", "last_error": "Needs browser onboarding"},
+                )
+                yield {
+                    "type": "result",
+                    "profile_id": pid,
+                    "profile_name": pname,
+                    "status": "NeedsOnboard",
+                    "reason": "Needs first deposit in browser (Turnstile)",
+                }
+                continue
+
+            for evt in run_wallet_trade_cycle(
+                client,
+                markets=body.markets,
+                min_leverage=min_lev,
+                max_leverage=max_lev,
+                size_pct_min=pct_min,
+                size_pct_max=pct_max,
+                min_hold_sec=hold_min,
+                max_hold_sec=hold_max,
+                trades_count=body.trades_per_wallet,
+                daily_volume_target=body.daily_volume_target,
+                min_balance_usdcx=body.min_balance_usdcx,
+                slippage_bps=body.slippage_bps,
+            ):
+                etype = evt["event"]
+                if etype in ("trade_open", "trade_close", "cleanup_close"):
+                    wallet_vol += float(evt.get("volume_usdcx") or 0)
+                    wallet_trades += 1
+                    record_titanx_history(
+                        uid,
+                        slug,
+                        pid,
+                        pname,
+                        mm_addr,
+                        action=etype,
+                        status="Success",
+                        market=evt["market"],
+                        side=evt["side"],
+                        size=str(evt.get("filled_size") or evt.get("size") or ""),
+                        price=str(evt.get("avg_price") or evt.get("price") or ""),
+                        volume_usdcx=float(evt.get("volume_usdcx") or 0),
+                        fee_usdcx=float(evt.get("fee_usdcx") or 0),
+                        order_id=str(evt.get("order_id") or ""),
+                    )
+                    yield {
+                        "type": "trade",
+                        "profile_id": pid,
+                        "profile_name": pname,
+                        **evt,
+                    }
+                else:
+                    yield {
+                        "type": "trade",
+                        "profile_id": pid,
+                        "profile_name": pname,
+                        **evt,
+                    }
+
+            snap = client.fetch_account_snapshot()
+            snap["referrer_bound"] = meta["referrer_bound"]
+            snap["code_used"] = meta["code_used"]
+            snap["own_referral_code"] = meta["own_referral_code"]
+            snap["last_status"] = "Success" if wallet_trades > 0 else "Skipped"
+            snap["last_error"] = ""
+            if wallet_trades > 0:
+                snap["traded_now"] = True
+            sync_titanx_account_stats(uid, slug, pid, snap)
+
+            if wallet_trades > 0:
+                ok_wallets += 1
+                yield {
+                    "type": "result",
+                    "profile_id": pid,
+                    "profile_name": pname,
+                    "status": "Success",
+                    "wallet_volume": round(wallet_vol, 2),
+                    "wallet_trades": wallet_trades,
+                    "balance_usdcx": snap["balance_usdcx"],
+                    "daily_volume": snap["daily_volume"],
+                    "points_total": snap["points_total"],
+                }
+            else:
+                skipped_wallets += 1
+                yield {
+                    "type": "result",
+                    "profile_id": pid,
+                    "profile_name": pname,
+                    "status": "Skipped",
+                    "reason": "Balance below floor or daily volume target already reached",
+                }
+        except Exception as exc:
+            fail_wallets += 1
+            sync_titanx_account_stats(uid, slug, pid, {"last_status": "Failed", "last_error": str(exc)})
+            record_titanx_history(
+                uid,
+                slug,
+                pid,
+                pname,
+                mm_addr,
+                action="trade_error",
+                status="Failed",
+                error=str(exc),
+            )
+            yield {
+                "type": "result",
+                "profile_id": pid,
+                "profile_name": pname,
+                "status": "Failed",
+                "error": str(exc),
+            }
+        finally:
+            if client is not None:
+                client.close()
+
+        if idx < total and delay_max > 0:
+            time.sleep(random.uniform(delay_min, delay_max))
+
+    yield {
+        "type": "done",
+        "mode": "titanx_trade",
+        "total": total,
+        "success": ok_wallets,
+        "skipped": skipped_wallets,
+        "failed": fail_wallets,
+    }
+
+
+def _execute_titanx_close_all(
+    uid: str,
+    slug: str,
+    body: TitanXCloseRequest,
+):
+    workspace = _require_titanx_workspace(uid, slug)
+    accounts = _select_target_accounts(workspace, slug, body.profile_id, body.profile_ids)
+    total = len(accounts)
+    yield {"type": "start", "mode": "titanx_close", "total": total, "project": workspace["project"]["name"]}
+
+    closed_wallets = 0
+    skipped_wallets = 0
+    fail_wallets = 0
+
+    for idx, acct in enumerate(accounts, start=1):
+        pid = acct["id"]
+        pname = acct["profile_name"]
+        mm_addr = (acct.get("metamask_address") or "").strip()
+        yield {"type": "progress", "index": idx, "total": total, "profile_id": pid, "profile_name": pname}
+
+        client: TitanXClient | None = None
+        try:
+            client, _bundle, meta = _login_and_prepare_titanx(uid, slug, acct)
+            if meta.get("needs_onboard"):
+                skipped_wallets += 1
+                yield {"type": "result", "profile_id": pid, "profile_name": pname, "status": "Skipped", "reason": "Needs browser onboarding"}
+                continue
+
+            specs = {m["market"]: m for m in client.get_markets()}
+            closed_count = 0
+            for pos in client.get_positions():
+                pmkt = pos.get("market")
+                if pmkt and pmkt in specs and abs(float(pos.get("size") or 0)) > 0:
+                    res = close_market_position(client, pmkt, int(specs[pmkt].get("szDecimals") or 0), slippage_bps=body.slippage_bps)
+                    if res:
+                        closed_count += 1
+                        record_titanx_history(
+                            uid,
+                            slug,
+                            pid,
+                            pname,
+                            mm_addr,
+                            action="trade_close",
+                            status="Success",
+                            market=res["market"],
+                            side=res["side"],
+                            size=str(res["filled_size"]),
+                            price=str(res["avg_price"]),
+                            volume_usdcx=res["volume_usdcx"],
+                            fee_usdcx=res["fee_usdcx"],
+                            order_id=res["order_id"],
+                        )
+            snap = client.fetch_account_snapshot()
+            snap["traded_now"] = closed_count > 0
+            snap["last_status"] = "Success" if closed_count > 0 else "Skipped"
+            snap["last_error"] = ""
+            sync_titanx_account_stats(uid, slug, pid, snap)
+            if closed_count > 0:
+                closed_wallets += 1
+                yield {"type": "result", "profile_id": pid, "profile_name": pname, "status": "Success", "closed_positions": closed_count, "balance_usdcx": snap["balance_usdcx"]}
+            else:
+                skipped_wallets += 1
+                yield {"type": "result", "profile_id": pid, "profile_name": pname, "status": "Skipped", "reason": "No open positions"}
+        except Exception as exc:
+            fail_wallets += 1
+            yield {"type": "result", "profile_id": pid, "profile_name": pname, "status": "Failed", "error": str(exc)}
+        finally:
+            if client is not None:
+                client.close()
+
+    yield {
+        "type": "done",
+        "mode": "titanx_close",
+        "total": total,
+        "success": closed_wallets,
+        "skipped": skipped_wallets,
+        "failed": fail_wallets,
+    }
+
+
+@app.post("/api/projects/{slug}/titanx/login-sync")
+def api_titanx_login_sync(
+    slug: str,
+    body: TitanXLoginRequest,
+    user: AuthUser = Depends(require_allowed_user),
+):
+    _require_titanx_workspace(user.uid, slug)
+
+    def event_stream():
+        try:
+            for event in _execute_titanx_login_sync(user.uid, slug, body):
+                yield f"data: {json.dumps(event)}\n\n"
+        except Exception as exc:
+            yield f"data: {json.dumps({'type': 'error', 'detail': str(exc)})}\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@app.post("/api/projects/{slug}/titanx/trade")
+def api_titanx_trade(
+    slug: str,
+    body: TitanXTradeRequest,
+    user: AuthUser = Depends(require_allowed_user),
+):
+    _require_titanx_workspace(user.uid, slug)
+
+    def event_stream():
+        try:
+            for event in _execute_titanx_trade(user.uid, slug, body):
+                yield f"data: {json.dumps(event)}\n\n"
+        except Exception as exc:
+            yield f"data: {json.dumps({'type': 'error', 'detail': str(exc)})}\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@app.post("/api/projects/{slug}/titanx/close-all")
+def api_titanx_close_all(
+    slug: str,
+    body: TitanXCloseRequest,
+    user: AuthUser = Depends(require_allowed_user),
+):
+    _require_titanx_workspace(user.uid, slug)
+
+    def event_stream():
+        try:
+            for event in _execute_titanx_close_all(user.uid, slug, body):
+                yield f"data: {json.dumps(event)}\n\n"
+        except Exception as exc:
+            yield f"data: {json.dumps({'type': 'error', 'detail': str(exc)})}\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 
 @app.post("/api/tools/gas-preview")

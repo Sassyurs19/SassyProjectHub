@@ -61,8 +61,70 @@ def _user_ref(db, uid: str):
     return db.collection("users").document(uid)
 
 
+def _default_account_doc(profile_id: str, default_region: str, *, is_titanx: bool = False) -> dict[str, Any]:
+    base = {
+        "profile_id": profile_id,
+        "enabled": True,
+        "total_score": 0,
+        "streak": 0,
+        "last_checkin_date": "",
+        "last_checkin_at": "",
+        "last_tx_hash": "",
+        "last_status": "Pending",
+        "last_error": "",
+        "region": default_region,
+    }
+    if is_titanx:
+        base.update(
+            {
+                "session_active": False,
+                "session_id": "",
+                "session_expires_at": "",
+                "party": "",
+                "account_id": "",
+                "needs_onboard": False,
+                "referrer_bound": False,
+                "code_used": "",
+                "own_referral_code": "",
+                "balance_usdcx": 0.0,
+                "account_value_usdcx": 0.0,
+                "daily_volume": 0.0,
+                "total_volume": 0.0,
+                "daily_pnl": 0.0,
+                "open_positions_count": 0,
+                "last_trade_date": "",
+                "last_trade_at": "",
+            }
+        )
+    return base
+
+
+def _enroll_missing_profiles(
+    db,
+    uref,
+    pdoc_ref,
+    default_region: str,
+    *,
+    is_titanx: bool = False,
+) -> list[str]:
+    """Enroll any profiles missing an account doc in the target project."""
+    existing_ids = {doc.id for doc in pdoc_ref.collection("accounts").stream()}
+    missing_ids = [doc.id for doc in uref.collection("profiles").stream() if doc.id not in existing_ids]
+    if not missing_ids:
+        return []
+    for start in range(0, len(missing_ids), 400):
+        batch = db.batch()
+        for pid in missing_ids[start : start + 400]:
+            batch.set(
+                pdoc_ref.collection("accounts").document(pid),
+                _default_account_doc(pid, default_region, is_titanx=is_titanx),
+            )
+        batch.commit()
+    return missing_ids
+
+
 def touch_user_and_seed_defaults(uid: str, email: str, name: str) -> None:
-    """Register user metadata and seed the default 4DLabs project on first sign-in."""
+    """Register user metadata and seed default 4DLabs and Titan X Testnet projects."""
     db = get_firestore_client()
     uref = _user_ref(db, uid)
     uref.set(
@@ -91,6 +153,25 @@ def touch_user_and_seed_defaults(uid: str, email: str, name: str) -> None:
                 "created_at": _utc_iso(),
             }
         )
+
+    titanx_proj = uref.collection("projects").document("titanx")
+    if not titanx_proj.get().exists:
+        titanx_proj.set(
+            {
+                "slug": "titanx",
+                "name": "Titan X Testnet",
+                "description": "Canton Network perpetual futures DEX — EVM login, referral sync & randomized volume trading.",
+                "chain": "Canton Testnet",
+                "contract_address": "",
+                "adapter": "titanx",
+                "default_region": "TESTNET",
+                "points_per_checkin": 0,
+                "reminder_enabled": False,
+                "reminder_hour_utc": 2,
+                "created_at": _utc_iso(),
+            }
+        )
+    _enroll_missing_profiles(db, uref, titanx_proj, "TESTNET", is_titanx=True)
 
 
 def _wallet_ready(data: dict[str, Any]) -> bool:
@@ -121,33 +202,63 @@ def list_projects(uid: str) -> list[dict[str, Any]]:
     for pdoc in uref.collection("projects").stream():
         pdata = pdoc.to_dict() or {}
         slug = pdata.get("slug") or pdoc.id
+        adapter_name = (pdata.get("adapter") or "custom").strip().lower()
+        is_titanx = adapter_name == "titanx" or slug == "titanx"
         accounts = [adoc.to_dict() or {} for adoc in pdoc.reference.collection("accounts").stream() if adoc.id in ready]
         enabled_accounts = [a for a in accounts if a.get("enabled", True)]
-        checked_today = sum(
-            1 for a in enabled_accounts if a.get("last_checkin_date") == today
-        )
+        if is_titanx:
+            checked_today = sum(
+                1 for a in enabled_accounts if a.get("last_trade_date") == today
+            )
+            daily_vol = round(
+                sum(
+                    float(a.get("daily_volume", 0) or 0)
+                    for a in enabled_accounts
+                    if a.get("last_trade_date") == today
+                ),
+                2,
+            )
+            total_vol = round(sum(float(a.get("total_volume", 0) or 0) for a in enabled_accounts), 2)
+            total_bal = round(sum(float(a.get("balance_usdcx", 0) or 0) for a in enabled_accounts), 2)
+            logged_in_count = sum(1 for a in enabled_accounts if _is_session_active(a))
+        else:
+            checked_today = sum(
+                1 for a in enabled_accounts if a.get("last_checkin_date") == today
+            )
+            daily_vol = 0.0
+            total_vol = 0.0
+            total_bal = 0.0
+            logged_in_count = 0
         total_score = sum(float(a.get("total_score", 0) or 0) for a in enabled_accounts)
         total_score_out: int | float = int(total_score) if float(total_score).is_integer() else round(total_score, 2)
-        projects_out.append(
-            {
-                "slug": slug,
-                "name": pdata.get("name", slug),
-                "description": pdata.get("description", ""),
-                "chain": pdata.get("chain", "Custom"),
-                "contract_address": pdata.get("contract_address", ""),
-                "adapter": pdata.get("adapter", "custom"),
-                "default_region": pdata.get("default_region", "ASN"),
-                "points_per_checkin": int(pdata.get("points_per_checkin", 5) or 5),
-                "reminder_enabled": bool(pdata.get("reminder_enabled", True)),
-                "reminder_hour_utc": int(pdata.get("reminder_hour_utc", 2) or 2),
-                "total_accounts": len(enabled_accounts),
-                "checked_in_today": checked_today,
-                "pending_today": max(0, len(enabled_accounts) - checked_today),
-                "total_score": total_score_out,
-            }
-        )
+        proj_summary: dict[str, Any] = {
+            "slug": slug,
+            "name": pdata.get("name", slug),
+            "description": pdata.get("description", ""),
+            "chain": pdata.get("chain", "Custom"),
+            "contract_address": pdata.get("contract_address", ""),
+            "adapter": adapter_name,
+            "default_region": pdata.get("default_region", "ASN"),
+            "points_per_checkin": int(pdata.get("points_per_checkin", 5) or 5),
+            "reminder_enabled": bool(pdata.get("reminder_enabled", True)),
+            "reminder_hour_utc": int(pdata.get("reminder_hour_utc", 2) or 2),
+            "total_accounts": len(enabled_accounts),
+            "checked_in_today": checked_today,
+            "pending_today": max(0, len(enabled_accounts) - checked_today),
+            "total_score": total_score_out,
+        }
+        if is_titanx:
+            proj_summary.update(
+                {
+                    "daily_volume": daily_vol,
+                    "total_volume": total_vol,
+                    "total_balance_usdcx": total_bal,
+                    "logged_in_count": logged_in_count,
+                }
+            )
+        projects_out.append(proj_summary)
 
-    projects_out.sort(key=lambda item: (item["slug"] != "4dlabs", item["name"].lower()))
+    projects_out.sort(key=lambda item: (item["slug"] != "4dlabs", item["slug"] != "titanx", item["name"].lower()))
     return projects_out
 
 
@@ -201,6 +312,19 @@ def create_project(uid: str, payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _is_session_active(acct: dict[str, Any]) -> bool:
+    if not acct.get("session_active") or not acct.get("session_id"):
+        return False
+    exp = acct.get("session_expires_at") or ""
+    if not exp:
+        return False
+    try:
+        dt = datetime.fromisoformat(exp.replace("Z", "+00:00"))
+        return dt > _utc_now() + timedelta(minutes=2)
+    except Exception:
+        return False
+
+
 def get_project_workspace(uid: str, slug: str) -> dict[str, Any]:
     """Return project details, joined profile+account rows, and recent history."""
     db = get_firestore_client()
@@ -211,6 +335,9 @@ def get_project_workspace(uid: str, slug: str) -> dict[str, Any]:
         raise KeyError(f"Project '{slug}' not found.")
 
     pdata = pdoc.to_dict() or {}
+    adapter_name = (pdata.get("adapter") or "custom").strip().lower()
+    is_titanx = adapter_name == "titanx" or slug == "titanx"
+    default_region = pdata.get("default_region", "TESTNET" if is_titanx else "ASN")
     today = _today_utc_str()
 
     profiles_map: dict[str, dict[str, Any]] = {
@@ -223,34 +350,69 @@ def get_project_workspace(uid: str, slug: str) -> dict[str, Any]:
         for doc in pdoc_ref.collection("accounts").stream()
     }
 
+    if is_titanx:
+        missing_for_titanx = [pid for pid in profiles_map if pid not in accounts_map]
+        if missing_for_titanx:
+            for start in range(0, len(missing_for_titanx), 400):
+                batch = db.batch()
+                for pid in missing_for_titanx[start : start + 400]:
+                    doc_init = _default_account_doc(pid, default_region, is_titanx=True)
+                    batch.set(pdoc_ref.collection("accounts").document(pid), doc_init)
+                    accounts_map[pid] = doc_init
+                batch.commit()
+
     rows: list[dict[str, Any]] = []
     for pid, prof in profiles_map.items():
         acct = accounts_map.get(pid)
         if acct is None:
             continue
-        checked_today = acct.get("last_checkin_date") == today
+        checked_today = (
+            acct.get("last_trade_date") == today if is_titanx else acct.get("last_checkin_date") == today
+        )
         raw_score = float(acct.get("total_score", 0) or 0)
         score_val: int | float = int(raw_score) if raw_score.is_integer() else round(raw_score, 2)
-        rows.append(
-            {
-                **prof,
-                "enabled": bool(acct.get("enabled", True)),
-                "total_score": score_val,
-                "checkin_score": acct.get("checkin_score"),
-                "social_score": acct.get("social_score"),
-                "refer_score": acct.get("refer_score"),
-                "website_rank": acct.get("website_rank"),
-                "last_verified_at": acct.get("last_verified_at", ""),
-                "streak": int(acct.get("streak", 0) or 0),
-                "last_checkin_date": acct.get("last_checkin_date", ""),
-                "last_checkin_at": acct.get("last_checkin_at", ""),
-                "last_tx_hash": acct.get("last_tx_hash", ""),
-                "last_status": "Success" if checked_today else acct.get("last_status", "Pending"),
-                "checked_in_today": checked_today,
-                "last_error": acct.get("last_error", ""),
-                "region": acct.get("region") or pdata.get("default_region", "ASN"),
-            }
-        )
+        row: dict[str, Any] = {
+            **prof,
+            "enabled": bool(acct.get("enabled", True)),
+            "total_score": score_val,
+            "checkin_score": acct.get("checkin_score"),
+            "social_score": acct.get("social_score"),
+            "refer_score": acct.get("refer_score"),
+            "website_rank": acct.get("website_rank"),
+            "last_verified_at": acct.get("last_verified_at", ""),
+            "streak": int(acct.get("streak", 0) or 0),
+            "last_checkin_date": acct.get("last_checkin_date", ""),
+            "last_checkin_at": acct.get("last_checkin_at", ""),
+            "last_tx_hash": acct.get("last_tx_hash", ""),
+            "last_status": "Success" if checked_today else acct.get("last_status", "Pending"),
+            "checked_in_today": checked_today,
+            "last_error": acct.get("last_error", ""),
+            "region": acct.get("region") or default_region,
+        }
+        if is_titanx:
+            traded_today = acct.get("last_trade_date") == today
+            row.update(
+                {
+                    "session_active": _is_session_active(acct),
+                    "session_expires_at": acct.get("session_expires_at", ""),
+                    "party": acct.get("party", ""),
+                    "account_id": acct.get("account_id", ""),
+                    "needs_onboard": bool(acct.get("needs_onboard", False)),
+                    "referrer_bound": bool(acct.get("referrer_bound", False)),
+                    "code_used": acct.get("code_used", ""),
+                    "own_referral_code": acct.get("own_referral_code", ""),
+                    "balance_usdcx": round(float(acct.get("balance_usdcx", 0) or 0), 4),
+                    "account_value_usdcx": round(float(acct.get("account_value_usdcx", 0) or 0), 4),
+                    "daily_volume": round(float(acct.get("daily_volume", 0) or 0), 2) if traded_today else 0.0,
+                    "total_volume": round(float(acct.get("total_volume", 0) or 0), 2),
+                    "daily_pnl": round(float(acct.get("daily_pnl", 0) or 0), 4) if traded_today else 0.0,
+                    "open_positions_count": int(acct.get("open_positions_count", 0) or 0),
+                    "last_trade_date": acct.get("last_trade_date", ""),
+                    "last_trade_at": acct.get("last_trade_at", ""),
+                    "traded_today": traded_today,
+                }
+            )
+        rows.append(row)
 
     rows.sort(key=lambda r: r["profile_name"].lower())
 
@@ -265,23 +427,36 @@ def get_project_workspace(uid: str, slug: str) -> dict[str, Any]:
     enabled_rows = [r for r in rows if r["enabled"]]
     checked_count = sum(1 for r in enabled_rows if r["checked_in_today"])
 
+    proj_out: dict[str, Any] = {
+        "slug": pdata.get("slug", slug),
+        "name": pdata.get("name", slug),
+        "description": pdata.get("description", ""),
+        "chain": pdata.get("chain", "BSC Mainnet"),
+        "contract_address": pdata.get("contract_address", ""),
+        "adapter": adapter_name,
+        "default_region": default_region,
+        "points_per_checkin": int(pdata.get("points_per_checkin", 5) or 5),
+        "reminder_enabled": bool(pdata.get("reminder_enabled", True)),
+        "reminder_hour_utc": int(pdata.get("reminder_hour_utc", 2) or 2),
+        "total_accounts": len(enabled_rows),
+        "checked_in_today": checked_count,
+        "pending_today": max(0, len(enabled_rows) - checked_count),
+        "total_score": round(sum(float(r["total_score"]) for r in enabled_rows), 2),
+    }
+    if float(proj_out["total_score"]).is_integer():
+        proj_out["total_score"] = int(proj_out["total_score"])
+    if is_titanx:
+        proj_out.update(
+            {
+                "daily_volume": round(sum(float(r.get("daily_volume", 0) or 0) for r in enabled_rows), 2),
+                "total_volume": round(sum(float(r.get("total_volume", 0) or 0) for r in enabled_rows), 2),
+                "total_balance_usdcx": round(sum(float(r.get("balance_usdcx", 0) or 0) for r in enabled_rows), 2),
+                "logged_in_count": sum(1 for r in enabled_rows if r.get("session_active")),
+            }
+        )
+
     return {
-        "project": {
-            "slug": pdata.get("slug", slug),
-            "name": pdata.get("name", slug),
-            "description": pdata.get("description", ""),
-            "chain": pdata.get("chain", "BSC Mainnet"),
-            "contract_address": pdata.get("contract_address", ""),
-            "adapter": pdata.get("adapter", "custom"),
-            "default_region": pdata.get("default_region", "ASN"),
-            "points_per_checkin": int(pdata.get("points_per_checkin", 5) or 5),
-            "reminder_enabled": bool(pdata.get("reminder_enabled", True)),
-            "reminder_hour_utc": int(pdata.get("reminder_hour_utc", 2) or 2),
-            "total_accounts": len(enabled_rows),
-            "checked_in_today": checked_count,
-            "pending_today": max(0, len(enabled_rows) - checked_count),
-            "total_score": sum(r["total_score"] for r in enabled_rows),
-        },
+        "project": proj_out,
         "accounts": rows,
         "history": history,
         "today_utc": today,
@@ -1005,6 +1180,199 @@ def delete_profile(uid: str, profile_id: str) -> None:
     batch.commit()
 
 
+def get_titanx_session_bundle(uid: str, slug: str, profile_id: str) -> dict[str, Any] | None:
+    """Decrypt stored TitanX ephemeral session key in memory if valid."""
+    db = get_firestore_client()
+    acct_ref = (
+        _user_ref(db, uid)
+        .collection("projects")
+        .document(slug)
+        .collection("accounts")
+        .document(profile_id)
+    )
+    acct = acct_ref.get().to_dict() or {}
+    if not _is_session_active(acct):
+        return None
+    enc = acct.get("encrypted_session_key")
+    if not enc:
+        return None
+    try:
+        priv_hex = decrypt_secret(get_settings().master_encryption_key, uid, enc)
+    except Exception:
+        return None
+    return {
+        "session_id": acct.get("session_id", ""),
+        "session_priv_hex": priv_hex,
+        "expires_at": acct.get("session_expires_at", ""),
+        "account_id": acct.get("account_id", ""),
+        "party": acct.get("party", ""),
+        "referrer_bound": bool(acct.get("referrer_bound", False)),
+        "code_used": acct.get("code_used", ""),
+        "own_referral_code": acct.get("own_referral_code", ""),
+    }
+
+
+def save_titanx_session_bundle(
+    uid: str,
+    slug: str,
+    profile_id: str,
+    *,
+    session_id: str,
+    session_priv_hex: str,
+    expires_at: str,
+    account_id: str,
+    party: str,
+    referrer_bound: bool = False,
+    code_used: str = "",
+    own_referral_code: str = "",
+) -> None:
+    """Persist TitanX session metadata and AES-256-GCM encrypted Ed25519 session key."""
+    db = get_firestore_client()
+    acct_ref = (
+        _user_ref(db, uid)
+        .collection("projects")
+        .document(slug)
+        .collection("accounts")
+        .document(profile_id)
+    )
+    enc = encrypt_secret(get_settings().master_encryption_key, uid, session_priv_hex)
+    acct_ref.set(
+        {
+            "profile_id": profile_id,
+            "enabled": True,
+            "session_active": bool(session_id and session_priv_hex),
+            "session_id": session_id,
+            "encrypted_session_key": enc,
+            "session_expires_at": expires_at,
+            "account_id": account_id,
+            "party": party or "",
+            "needs_onboard": not bool(party),
+            "referrer_bound": referrer_bound,
+            "code_used": code_used,
+            "own_referral_code": own_referral_code,
+            "last_verified_at": _utc_iso(),
+        },
+        merge=True,
+    )
+
+
+def clear_titanx_session(uid: str, slug: str, profile_id: str) -> None:
+    db = get_firestore_client()
+    acct_ref = (
+        _user_ref(db, uid)
+        .collection("projects")
+        .document(slug)
+        .collection("accounts")
+        .document(profile_id)
+    )
+    acct_ref.set(
+        {
+            "session_active": False,
+            "session_id": "",
+            "encrypted_session_key": "",
+            "session_expires_at": "",
+        },
+        merge=True,
+    )
+
+
+def sync_titanx_account_stats(
+    uid: str,
+    slug: str,
+    profile_id: str,
+    stats: dict[str, Any],
+) -> dict[str, Any]:
+    """Update TitanX account balances, volume, points, positions, and status."""
+    db = get_firestore_client()
+    acct_ref = (
+        _user_ref(db, uid)
+        .collection("projects")
+        .document(slug)
+        .collection("accounts")
+        .document(profile_id)
+    )
+    today = _today_utc_str()
+    now_iso = _utc_iso()
+    updates: dict[str, Any] = {
+        "profile_id": profile_id,
+        "enabled": True,
+        "last_verified_at": now_iso,
+    }
+    for key in (
+        "balance_usdcx",
+        "account_value_usdcx",
+        "daily_volume",
+        "total_volume",
+        "daily_pnl",
+        "open_positions_count",
+        "referrer_bound",
+        "code_used",
+        "own_referral_code",
+        "website_rank",
+        "needs_onboard",
+        "last_status",
+        "last_error",
+    ):
+        if key in stats and stats[key] is not None:
+            updates[key] = stats[key]
+    if "points_total" in stats and stats["points_total"] is not None:
+        pts = float(stats["points_total"])
+        updates["total_score"] = int(pts) if pts.is_integer() else round(pts, 2)
+    if stats.get("traded_now") or (float(stats.get("daily_volume") or 0) > 0 and stats.get("daily_volume_is_today")):
+        updates["last_trade_date"] = today
+        updates["last_trade_at"] = now_iso
+    acct_ref.set(updates, merge=True)
+    return updates
+
+
+def record_titanx_history(
+    uid: str,
+    slug: str,
+    profile_id: str,
+    profile_name: str,
+    metamask_address: str,
+    *,
+    action: str,
+    status: str,
+    market: str = "",
+    side: str = "",
+    size: str = "",
+    price: str = "",
+    volume_usdcx: float = 0.0,
+    fee_usdcx: float = 0.0,
+    realized_pnl: float = 0.0,
+    order_id: str = "",
+    error: str = "",
+) -> dict[str, Any]:
+    """Write an isolated TitanX event entry to projects/{slug}/history."""
+    db = get_firestore_client()
+    pdoc_ref = _user_ref(db, uid).collection("projects").document(slug)
+    now_iso = _utc_iso()
+    entry = {
+        "profile_id": profile_id,
+        "profile_name": profile_name,
+        "metamask_address": metamask_address,
+        "region": market or "TESTNET",
+        "action": action,
+        "status": status,
+        "market": market,
+        "side": side,
+        "size": size,
+        "price": price,
+        "volume_usdcx": round(float(volume_usdcx), 2),
+        "fee_usdcx": round(float(fee_usdcx), 6),
+        "realized_pnl": round(float(realized_pnl), 4),
+        "order_id": order_id,
+        "tx_hash": "",
+        "fee_bnb": "",
+        "score_delta": 0,
+        "error": error,
+        "timestamp": now_iso,
+    }
+    pdoc_ref.collection("history").add(entry)
+    return entry
+
+
 def list_all_profiles(uid: str, *, ready_only: bool = False) -> list[dict[str, Any]]:
     """Return all profiles across the account enriched with aggregated scores & projects."""
     db = get_firestore_client()
@@ -1026,18 +1394,38 @@ def list_all_profiles(uid: str, *, ready_only: bool = False) -> list[dict[str, A
         clean["last_verified_at"] = ""
         clean["max_streak"] = 0
         clean["checked_in_today"] = False
+        clean["titanx_points"] = 0
+        clean["titanx_volume"] = 0.0
         clean["projects"] = []
         profiles[doc.id] = clean
 
     for pdoc in uref.collection("projects").stream():
         pdata = pdoc.to_dict() or {}
         pname = pdata.get("name", pdoc.id)
+        pslug = pdata.get("slug", pdoc.id)
+        adapter_name = (pdata.get("adapter") or "custom").strip().lower()
+        is_titanx = adapter_name == "titanx" or pslug == "titanx"
         for adoc in pdoc.reference.collection("accounts").stream():
             adata = adoc.to_dict() or {}
             if adoc.id not in profiles:
                 continue
             prof = profiles[adoc.id]
             raw_s = float(adata.get("total_score", 0) or 0)
+            acct_s: int | float = int(raw_s) if raw_s.is_integer() else round(raw_s, 2)
+            if is_titanx:
+                prof["titanx_points"] = acct_s
+                prof["titanx_volume"] = round(float(adata.get("total_volume", 0) or 0), 2)
+                prof["projects"].append(
+                    {
+                        "slug": pslug,
+                        "name": pname,
+                        "score": acct_s,
+                        "streak": 0,
+                        "checked_in_today": adata.get("last_trade_date") == today,
+                    }
+                )
+                continue
+
             prof["total_score"] = round(float(prof["total_score"]) + raw_s, 2)
             if float(prof["total_score"]).is_integer():
                 prof["total_score"] = int(prof["total_score"])
@@ -1060,10 +1448,9 @@ def list_all_profiles(uid: str, *, ready_only: bool = False) -> list[dict[str, A
             prof["max_streak"] = max(prof["max_streak"], int(adata.get("streak", 0) or 0))
             if adata.get("last_checkin_date") == today:
                 prof["checked_in_today"] = True
-            acct_s: int | float = int(raw_s) if raw_s.is_integer() else round(raw_s, 2)
             prof["projects"].append(
                 {
-                    "slug": pdata.get("slug", pdoc.id),
+                    "slug": pslug,
                     "name": pname,
                     "score": acct_s,
                     "streak": int(adata.get("streak", 0) or 0),
@@ -1106,24 +1493,49 @@ def list_global_history(uid: str, limit: int = 200) -> list[dict[str, Any]]:
 
 
 def get_analysis_overview(uid: str) -> dict[str, Any]:
-    """Compute cross-project analytics, 14-day trend, gas totals, and leaderboard."""
+    """Compute separated project analytics, 14-day trends, fees, and leaderboards."""
     projects = list_projects(uid)
     profiles = list_all_profiles(uid, ready_only=True)
     history = list_global_history(uid, limit=500)
 
     today_dt = _utc_now().date()
     daily_map: dict[str, dict[str, Any]] = {}
+    titanx_daily_map: dict[str, dict[str, Any]] = {}
     for offset in range(13, -1, -1):
         d_str = (today_dt - timedelta(days=offset)).strftime("%Y-%m-%d")
         daily_map[d_str] = {"date": d_str, "success": 0, "failed": 0, "score": 0}
+        titanx_daily_map[d_str] = {"date": d_str, "volume": 0.0, "trades": 0, "failed": 0}
 
     total_success = 0
     total_failed = 0
     total_fee_bnb = 0.0
 
+    titanx_trades = 0
+    titanx_failed = 0
+    titanx_fees_usdcx = 0.0
+
     for item in history:
+        is_tx = item.get("project_slug") == "titanx" or bool(item.get("action"))
         status_val = item.get("status", "")
         ts_date = (item.get("timestamp") or "")[:10]
+        if is_tx:
+            action = item.get("action", "")
+            is_trade_evt = action in ("trade_open", "trade_close")
+            if status_val == "Success" and is_trade_evt:
+                titanx_trades += 1
+                titanx_fees_usdcx += float(item.get("fee_usdcx") or 0)
+                if ts_date in titanx_daily_map:
+                    titanx_daily_map[ts_date]["trades"] += 1
+                    titanx_daily_map[ts_date]["volume"] = round(
+                        titanx_daily_map[ts_date]["volume"] + float(item.get("volume_usdcx") or 0),
+                        2,
+                    )
+            elif status_val == "Failed":
+                titanx_failed += 1
+                if ts_date in titanx_daily_map:
+                    titanx_daily_map[ts_date]["failed"] += 1
+            continue
+
         if status_val == "Success":
             total_success += 1
             try:
@@ -1140,6 +1552,9 @@ def get_analysis_overview(uid: str) -> dict[str, Any]:
 
     total_attempts = total_success + total_failed
     success_rate = round((total_success / total_attempts) * 100, 1) if total_attempts else 0.0
+
+    checkin_projects = [p for p in projects if p.get("adapter") != "titanx" and p.get("slug") != "titanx"]
+    titanx_proj = next((p for p in projects if p.get("adapter") == "titanx" or p.get("slug") == "titanx"), None)
 
     leaderboard = sorted(
         [
@@ -1164,21 +1579,62 @@ def get_analysis_overview(uid: str) -> dict[str, Any]:
         key=lambda x: (-float(x["total_score"]), -x["max_streak"], x["profile_name"].lower()),
     )
 
+    titanx_accounts = []
+    if titanx_proj:
+        try:
+            titanx_accounts = get_project_workspace(uid, titanx_proj["slug"])["accounts"]
+        except Exception:
+            titanx_accounts = []
+
+    titanx_leaderboard = sorted(
+        [
+            {
+                "id": a["id"],
+                "profile_name": a["profile_name"],
+                "metamask_address": a["metamask_address"],
+                "total_volume": float(a.get("total_volume") or 0),
+                "daily_volume": float(a.get("daily_volume") or 0),
+                "points": a.get("total_score") or 0,
+                "balance_usdcx": float(a.get("balance_usdcx") or 0),
+                "session_active": bool(a.get("session_active")),
+                "traded_today": bool(a.get("traded_today")),
+                "code_used": a.get("code_used") or "",
+            }
+            for a in titanx_accounts
+        ],
+        key=lambda x: (-x["total_volume"], -float(x["points"]), x["profile_name"].lower()),
+    )
+
     return {
         "kpis": {
             "total_projects": len(projects),
             "total_profiles": len(profiles),
             "keys_configured": sum(1 for p in profiles if p["has_private_key"]),
-            "total_score": sum(p["total_score"] for p in projects),
+            "total_score": sum(p["total_score"] for p in checkin_projects),
             "total_checkins": total_success,
             "total_failed": total_failed,
             "success_rate": success_rate,
             "total_fee_bnb": f"{total_fee_bnb:.8f}",
-            "pending_today": sum(p["pending_today"] for p in projects),
+            "pending_today": sum(p["pending_today"] for p in checkin_projects),
         },
         "daily_trend": list(daily_map.values()),
         "projects": projects,
         "leaderboard": leaderboard,
+        "titanx_overview": {
+            "enabled": titanx_proj is not None,
+            "total_wallets": titanx_proj.get("total_accounts", 0) if titanx_proj else 0,
+            "logged_in_wallets": titanx_proj.get("logged_in_count", 0) if titanx_proj else 0,
+            "traded_today": titanx_proj.get("checked_in_today", 0) if titanx_proj else 0,
+            "total_points": titanx_proj.get("total_score", 0) if titanx_proj else 0,
+            "daily_volume": titanx_proj.get("daily_volume", 0.0) if titanx_proj else 0.0,
+            "total_volume": titanx_proj.get("total_volume", 0.0) if titanx_proj else 0.0,
+            "total_balance_usdcx": titanx_proj.get("total_balance_usdcx", 0.0) if titanx_proj else 0.0,
+            "total_trades": titanx_trades,
+            "total_failed": titanx_failed,
+            "total_fees_usdcx": round(titanx_fees_usdcx, 4),
+            "daily_trend": list(titanx_daily_map.values()),
+            "leaderboard": titanx_leaderboard,
+        },
     }
 
 

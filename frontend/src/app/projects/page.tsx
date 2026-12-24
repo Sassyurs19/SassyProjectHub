@@ -8,6 +8,7 @@ import { ArrowRight, Plus, X, Zap } from "lucide-react";
 
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { Navbar } from "@/components/Navbar";
+import { ProjectLogo } from "@/components/ProjectLogo";
 import {
   createProject,
   fetchMe,
@@ -83,9 +84,15 @@ export default function ProjectsHubPage() {
     return <LoadingScreen title="PROJECT HUB" subtitle="LOADING PROJECTS..." />;
   }
 
-  const totalScoreAll = projects.reduce((sum, p) => sum + p.total_score, 0);
-  const totalAccountsAll = projects.reduce((sum, p) => sum + p.total_accounts, 0);
-  const totalDoneAll = projects.reduce((sum, p) => sum + p.checked_in_today, 0);
+  const checkinProjects = projects.filter(
+    (p) => p.adapter !== "titanx" && p.slug !== "titanx"
+  );
+  const titanxProject = projects.find(
+    (p) => p.adapter === "titanx" || p.slug === "titanx"
+  );
+  const totalScoreAll = checkinProjects.reduce((sum, p) => sum + p.total_score, 0);
+  const totalAccountsCheckin = checkinProjects.reduce((sum, p) => sum + p.total_accounts, 0);
+  const totalDoneCheckin = checkinProjects.reduce((sum, p) => sum + p.checked_in_today, 0);
 
   return (
     <div className="min-h-screen">
@@ -97,7 +104,7 @@ export default function ProjectsHubPage() {
           <div className="min-w-0">
             <h1 className="text-xl font-bold tracking-tight text-white">Projects</h1>
             <p className="text-xs text-zinc-400">
-              Select a project to manage Chrome profiles, encrypted keys, and daily Buzz.
+              Select a project to manage Chrome profiles, encrypted keys, and automated runs.
             </p>
           </div>
 
@@ -110,14 +117,21 @@ export default function ProjectsHubPage() {
           </button>
         </div>
 
-        {/* Sleek Unified Hairline Strip */}
-        <div className="mb-6 grid grid-cols-3 gap-[1px] overflow-hidden rounded-xl border border-zinc-800/60 bg-zinc-900/60 backdrop-blur-sm sm:grid-cols-3">
+        {/* Sleek Unified Hairline Strip (No Project Collisions) */}
+        <div className="mb-6 grid grid-cols-2 gap-[1px] overflow-hidden rounded-xl border border-zinc-800/60 bg-zinc-900/60 backdrop-blur-sm sm:grid-cols-4">
           <SummaryCell
-            label="Checked In Today"
-            value={`${totalDoneAll} / ${totalAccountsAll}`}
+            label="4DLabs Today"
+            value={`${totalDoneCheckin} / ${totalAccountsCheckin}`}
           />
-          <SummaryCell label="Portfolio Score" value={`${totalScoreAll} pts`} />
-          <SummaryCell label="Active Projects" value={String(projects.length)} />
+          <SummaryCell label="4DLabs Score" value={`${totalScoreAll} pts`} />
+          <SummaryCell
+            label="TitanX Volume"
+            value={`$${Number(titanxProject?.total_volume || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`}
+          />
+          <SummaryCell
+            label="TitanX Points"
+            value={`${titanxProject?.total_score ?? 0} pts`}
+          />
         </div>
 
         {buzzStatus && (
@@ -147,37 +161,40 @@ export default function ProjectsHubPage() {
               proj.total_accounts > 0
                 ? Math.round((proj.checked_in_today / proj.total_accounts) * 100)
                 : 0;
-            const is4d = proj.slug === "4dlabs";
+            const isTitanX = proj.adapter === "titanx" || proj.slug === "titanx";
             return (
               <div
                 key={proj.slug}
-                className="flex flex-col justify-between rounded-2xl border border-zinc-800/60 bg-[#050505]/85 p-5 backdrop-blur-sm transition hover:border-zinc-800/60"
+                className="flex flex-col justify-between rounded-2xl border border-zinc-800/60 bg-[#050505]/85 p-5 backdrop-blur-sm transition hover:border-zinc-700/80"
               >
                 <div>
                   <div className="mb-3 flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800/60 bg-black p-1.5">
-                        {is4d ? (
-                          <img
-                            src="/4dlabs-logo.png"
-                            alt={proj.name}
-                            className="h-full w-full object-contain"
-                          />
-                        ) : (
-                          <span className="font-[family-name:var(--font-mono)] text-xs font-bold text-white">
-                            {proj.name.slice(0, 2).toUpperCase()}
-                          </span>
-                        )}
+                        <ProjectLogo
+                          slug={proj.slug}
+                          adapter={proj.adapter}
+                          name={proj.name}
+                        />
                       </div>
                       <div>
                         <h2 className="text-base font-semibold text-white">{proj.name}</h2>
                         <span className="font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">
-                          {proj.chain} · {proj.default_region}
+                          {proj.chain} · {isTitanX ? `${proj.logged_in_count || 0}/${proj.total_accounts} Sessions` : proj.default_region}
                         </span>
                       </div>
                     </div>
 
-                    {proj.total_accounts > 0 && !proj.pending_today && <span className="text-xs text-emerald-300">Complete</span>}
+                    {isTitanX ? (
+                      <span className="font-[family-name:var(--font-mono)] text-[11px] text-zinc-300">
+                        ${Number(proj.daily_volume || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} today
+                      </span>
+                    ) : (
+                      proj.total_accounts > 0 &&
+                      !proj.pending_today && (
+                        <span className="text-xs text-emerald-300">Complete</span>
+                      )
+                    )}
                   </div>
 
                   <p className="mb-4 text-xs leading-relaxed text-zinc-400">
@@ -187,13 +204,18 @@ export default function ProjectsHubPage() {
                   <div className="mb-5 space-y-2">
                     <div className="flex items-center justify-between font-[family-name:var(--font-mono)] text-[11px]">
                       <span className="text-zinc-400">
-                        Check-ins:{" "}
+                        {isTitanX ? "Traded today: " : "Check-ins: "}
                         <strong className="text-white">
                           {proj.checked_in_today} / {proj.total_accounts}
                         </strong>
                       </span>
                       <span className="text-zinc-400">
-                        Score: <strong className="text-white">{proj.total_score} pts</strong>
+                        {isTitanX ? "Vol / Pts: " : "Score: "}
+                        <strong className="text-white">
+                          {isTitanX
+                            ? `$${Number(proj.total_volume || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} · ${proj.total_score} pts`
+                            : `${proj.total_score} pts`}
+                        </strong>
                       </span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-zinc-900">
@@ -208,7 +230,7 @@ export default function ProjectsHubPage() {
                 <div className="flex items-center gap-2">
                   <Link
                     href={`/project?slug=${encodeURIComponent(proj.slug)}`}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-800/60 bg-white/[0.03] px-3 py-2 text-xs font-medium text-white transition hover:border-zinc-800/60 hover:bg-zinc-900/80"
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-800/60 bg-white/[0.03] px-3 py-2 text-xs font-medium text-white transition hover:border-zinc-700 hover:bg-zinc-900/80"
                   >
                     Open Workspace <ArrowRight className="h-3.5 w-3.5" />
                   </Link>

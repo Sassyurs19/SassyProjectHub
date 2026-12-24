@@ -10,6 +10,8 @@ import { ImportCsvModal } from "@/components/ImportCsvModal";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { Navbar } from "@/components/Navbar";
 import { ProfileDrawer } from "@/components/ProfileDrawer";
+import { ProjectLogo } from "@/components/ProjectLogo";
+import { TitanXWorkspace } from "@/components/TitanXWorkspace";
 import {
   AccountRow,
   deleteProfile,
@@ -310,6 +312,7 @@ function ProjectWorkspaceInner() {
   }
 
   const project = workspace?.project;
+  const isTitanX = project?.adapter === "titanx" || slug === "titanx";
   const busy = buzzingAll || verifyingAll || !!buzzingSingleId || deleting;
   const selected = checkedIds.size;
   const completed = accounts.length - readyToBuzzCount;
@@ -319,12 +322,30 @@ function ProjectWorkspaceInner() {
   return (
     <div className="min-h-screen">
       <Navbar user={user} />
+      {isTitanX ? (
+        <TitanXWorkspace
+          slug={slug}
+          project={project}
+          accounts={accounts}
+          deleting={deleting}
+          error={error}
+          onOpenImport={() => setImportOpen(true)}
+          onSelectProfile={(id) => setSelectedId(id)}
+          onDeleteProfile={removeProfile}
+          onReload={reload}
+        />
+      ) : (
       <main className="hub-main">
         <Link href="/projects" className="hub-muted inline-flex items-center gap-2 hover:text-white"><ArrowLeft size={14}/> Projects</Link>
         <header className="hub-head">
-          <div>
-            <h1 className="hub-title">{project?.name || slug}</h1>
-            <p className="hub-muted mt-1">{project?.chain} · {completed} of {accounts.length} checked in today · {project?.total_score ?? 0} points</p>
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-zinc-800/80 bg-black p-2">
+              <ProjectLogo slug={slug} adapter={project?.adapter} name={project?.name || slug} />
+            </div>
+            <div>
+              <h1 className="hub-title">{project?.name || slug}</h1>
+              <p className="hub-muted mt-1">{project?.chain} · {completed} of {accounts.length} checked in today · {project?.total_score ?? 0} points</p>
+            </div>
           </div>
           <button className="hub-btn" disabled={busy} onClick={() => setImportOpen(true)}><Plus size={16}/> Add profiles</button>
         </header>
@@ -389,6 +410,7 @@ function ProjectWorkspaceInner() {
         </section>
         <div className="hub-head hub-muted"><Link href="/profiles?view=incomplete">Review incomplete profiles</Link><Link href={`/history?project=${encodeURIComponent(slug)}`}>View project history →</Link></div>
       </main>
+      )}
 
       <ProfileDrawer
         account={selectedAccount}

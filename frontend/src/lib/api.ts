@@ -25,6 +25,10 @@ export interface ProjectSummary {
   checked_in_today: number;
   pending_today: number;
   total_score: number;
+  daily_volume?: number;
+  total_volume?: number;
+  total_balance_usdcx?: number;
+  logged_in_count?: number;
 }
 
 export interface AccountRow {
@@ -53,6 +57,23 @@ export interface AccountRow {
   last_error: string;
   region: string;
   updated_at: string;
+  session_active?: boolean;
+  session_expires_at?: string;
+  party?: string;
+  account_id?: string;
+  needs_onboard?: boolean;
+  referrer_bound?: boolean;
+  code_used?: string;
+  own_referral_code?: string;
+  balance_usdcx?: number;
+  account_value_usdcx?: number;
+  daily_volume?: number;
+  total_volume?: number;
+  daily_pnl?: number;
+  open_positions_count?: number;
+  last_trade_date?: string;
+  last_trade_at?: string;
+  traded_today?: boolean;
 }
 
 export interface HistoryRow {
@@ -67,6 +88,15 @@ export interface HistoryRow {
   score_delta: number;
   error: string;
   timestamp: string;
+  action?: string;
+  market?: string;
+  side?: string;
+  size?: string;
+  price?: string;
+  volume_usdcx?: number;
+  fee_usdcx?: number;
+  realized_pnl?: number;
+  order_id?: string;
 }
 
 export interface WorkspaceResponse {
@@ -232,6 +262,8 @@ export interface GlobalProfileRow {
   total_score: number;
   max_streak: number;
   checked_in_today: boolean;
+  titanx_points?: number;
+  titanx_volume?: number;
   projects: {
     slug: string;
     name: string;
@@ -282,6 +314,37 @@ export interface AnalysisOverview {
     checked_in_today: boolean;
     has_private_key: boolean;
   }[];
+  titanx_overview?: {
+    enabled: boolean;
+    total_wallets: number;
+    logged_in_wallets: number;
+    traded_today: number;
+    total_points: number;
+    daily_volume: number;
+    total_volume: number;
+    total_balance_usdcx: number;
+    total_trades: number;
+    total_failed: number;
+    total_fees_usdcx: number;
+    daily_trend: {
+      date: string;
+      volume: number;
+      trades: number;
+      failed: number;
+    }[];
+    leaderboard: {
+      id: string;
+      profile_name: string;
+      metamask_address: string;
+      total_volume: number;
+      daily_volume: number;
+      points: number;
+      balance_usdcx: number;
+      session_active: boolean;
+      traded_today: boolean;
+      code_used: string;
+    }[];
+  };
 }
 
 export function fetchAllProfiles() {
@@ -523,4 +586,107 @@ export function createReferralBatch(referral_code: string, wallet_count: number)
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ referral_code, wallet_count }),
   });
+}
+
+export interface TitanXStreamEvent {
+  type: "start" | "progress" | "trade" | "result" | "done" | "error";
+  mode?: string;
+  project?: string;
+  index?: number;
+  total?: number;
+  profile_id?: string;
+  profile_name?: string;
+  status?: string;
+  reason?: string;
+  error?: string;
+  detail?: string;
+  event?: string;
+  round?: number;
+  market?: string;
+  side?: string;
+  leverage?: number;
+  size?: string;
+  price?: string;
+  filled_size?: number;
+  avg_price?: number;
+  fee_usdcx?: number;
+  volume_usdcx?: number;
+  order_id?: string;
+  hold_sec?: number;
+  balance_usdcx?: number;
+  daily_volume?: number;
+  total_volume?: number;
+  points_total?: number;
+  code_used?: string;
+  newly_bound?: boolean;
+  fresh_login?: boolean;
+  wallet_volume?: number;
+  wallet_trades?: number;
+  closed_positions?: number;
+  success?: number;
+  skipped?: number;
+  failed?: number;
+}
+
+export async function streamTitanXLoginSync(
+  slug: string,
+  payload: {
+    profile_id?: string | null;
+    profile_ids?: string[] | null;
+    referral_code?: string;
+    force_relogin?: boolean;
+  },
+  onEvent: (event: TitanXStreamEvent) => void
+) {
+  return streamSsePost(
+    `/api/projects/${encodeURIComponent(slug)}/titanx/login-sync`,
+    payload,
+    onEvent as unknown as (event: BuzzEvent) => void
+  );
+}
+
+export async function streamTitanXTrade(
+  slug: string,
+  payload: {
+    profile_id?: string | null;
+    profile_ids?: string[] | null;
+    referral_code?: string;
+    markets: string[];
+    min_leverage: number;
+    max_leverage: number;
+    size_pct_min: number;
+    size_pct_max: number;
+    min_hold_sec: number;
+    max_hold_sec: number;
+    trades_per_wallet: number;
+    daily_volume_target: number;
+    min_balance_usdcx: number;
+    slippage_bps: number;
+    min_wallet_delay_sec: number;
+    max_wallet_delay_sec: number;
+    shuffled: boolean;
+  },
+  onEvent: (event: TitanXStreamEvent) => void
+) {
+  return streamSsePost(
+    `/api/projects/${encodeURIComponent(slug)}/titanx/trade`,
+    payload,
+    onEvent as unknown as (event: BuzzEvent) => void
+  );
+}
+
+export async function streamTitanXCloseAll(
+  slug: string,
+  payload: {
+    profile_id?: string | null;
+    profile_ids?: string[] | null;
+    slippage_bps?: number;
+  },
+  onEvent: (event: TitanXStreamEvent) => void
+) {
+  return streamSsePost(
+    `/api/projects/${encodeURIComponent(slug)}/titanx/close-all`,
+    payload,
+    onEvent as unknown as (event: BuzzEvent) => void
+  );
 }

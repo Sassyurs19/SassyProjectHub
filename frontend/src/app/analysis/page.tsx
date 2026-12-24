@@ -10,6 +10,7 @@ import { RunPanel } from "@/components/RunPanel";
 
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { Navbar } from "@/components/Navbar";
+import { ProjectLogo } from "@/components/ProjectLogo";
 import {
   AnalysisOverview,
   fetchAnalysis,
@@ -113,6 +114,12 @@ export default function AnalysisPage() {
   const rankings = (data?.leaderboard || []).filter(a => a.has_private_key && a.metamask_address)
     .map((a, i) => ({ ...a, position: i + 1 }))
     .filter(a => (a.profile_name + " " + a.metamask_address).toLowerCase().includes(query.trim().toLowerCase()));
+  const txOverview = data?.titanx_overview;
+  const txTrend = txOverview?.daily_trend || [];
+  const txPeakVol = Math.max(1, ...txTrend.map(d => d.volume));
+  const txRankings = (txOverview?.leaderboard || [])
+    .map((a, i) => ({ ...a, position: i + 1 }))
+    .filter(a => (a.profile_name + " " + a.metamask_address).toLowerCase().includes(query.trim().toLowerCase()));
 
   return (
     <div className="min-h-screen">
@@ -202,6 +209,7 @@ export default function AnalysisPage() {
               <h2 className="mb-4 text-sm font-semibold text-white">Project Breakdown</h2>
               <div className="space-y-3">
                 {(data?.projects || []).map((proj) => {
+                  const isTx = proj.adapter === "titanx" || proj.slug === "titanx";
                   const pct =
                     proj.total_accounts > 0
                       ? Math.round((proj.checked_in_today / proj.total_accounts) * 100)
@@ -213,23 +221,21 @@ export default function AnalysisPage() {
                     >
                       <div className="mb-1.5 flex items-center justify-between text-xs">
                         <span className="inline-flex items-center gap-2 font-semibold text-white">
-                          {proj.slug === "4dlabs" && (
-                            <img
-                              src="/4dlabs-logo.png"
-                              alt={proj.name}
-                              className="h-4 w-4 object-contain"
-                            />
-                          )}
+                          <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center">
+                            <ProjectLogo slug={proj.slug} adapter={proj.adapter} name={proj.name} />
+                          </span>
                           {proj.name}
                         </span>
                         <span className="font-[family-name:var(--font-mono)] text-zinc-200">
-                          {fmtPts(proj.total_score)} pts
+                          {isTx
+                            ? `$${Number(proj.total_volume || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} · ${fmtPts(proj.total_score)} pts`
+                            : `${fmtPts(proj.total_score)} pts`}
                         </span>
                       </div>
                       <div className="mb-2 flex justify-between font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
                         <span>{proj.chain}</span>
                         <span>
-                          {proj.checked_in_today}/{proj.total_accounts} DONE ({pct}%)
+                          {proj.checked_in_today}/{proj.total_accounts} {isTx ? "TRADED" : "DONE"} ({pct}%)
                         </span>
                       </div>
                       <div className="h-1.5 overflow-hidden rounded-full bg-zinc-900">
@@ -246,7 +252,7 @@ export default function AnalysisPage() {
           </div>
           <section className="hub-card">
             <div className="hub-head p-5">
-              <div><h2 className="font-semibold">Leaderboard</h2><p className="hub-muted">Ranked by total points across projects</p></div>
+              <div><h2 className="font-semibold">4DLabs Leaderboard</h2><p className="hub-muted">Ranked by 4DLabs check-in &amp; site points</p></div>
               <input className="hub-field w-full sm:w-64" aria-label="Find a wallet" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Find a profile or address"/>
             </div>
             {rankings.map(row => <details key={row.id} className="hub-row">
@@ -267,6 +273,95 @@ export default function AnalysisPage() {
             </details>)}
             {!rankings.length && <p className="hub-empty">No matching wallets.</p>}
           </section>
+
+          {txOverview?.enabled && (
+            <section className="space-y-4">
+              <div className="rounded-2xl bg-[#070709]/95 p-4 sm:p-6">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <img src="/titanx-logo.svg" alt="Titan X Testnet" className="h-5 w-5 object-contain" />
+                    <div>
+                      <h2 className="text-sm font-semibold text-white">Titan X Testnet Overview</h2>
+                      <p className="font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">
+                        Isolated Canton perp volume, points &amp; 14-day trade activity
+                      </p>
+                    </div>
+                  </div>
+                  <Link href="/project?slug=titanx" className="hub-btn">Open TitanX Workspace →</Link>
+                </div>
+
+                <div className="mb-5 grid grid-cols-2 gap-[1px] overflow-hidden rounded-xl border border-zinc-800/60 bg-zinc-900/60 sm:grid-cols-5">
+                  <div className="bg-black/90 px-3 py-2.5">
+                    <div className="font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">TOTAL VOLUME</div>
+                    <div className="mt-0.5 font-[family-name:var(--font-mono)] text-sm font-bold text-white">${txOverview.total_volume.toLocaleString(undefined, { maximumFractionDigits: 2 })}</div>
+                  </div>
+                  <div className="bg-black/90 px-3 py-2.5">
+                    <div className="font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">TODAY VOLUME</div>
+                    <div className="mt-0.5 font-[family-name:var(--font-mono)] text-sm font-bold text-white">${txOverview.daily_volume.toLocaleString(undefined, { maximumFractionDigits: 2 })}</div>
+                  </div>
+                  <div className="bg-black/90 px-3 py-2.5">
+                    <div className="font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">TITANX POINTS</div>
+                    <div className="mt-0.5 font-[family-name:var(--font-mono)] text-sm font-bold text-white">{txOverview.total_points} pts</div>
+                  </div>
+                  <div className="bg-black/90 px-3 py-2.5">
+                    <div className="font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">USDCX BALANCE</div>
+                    <div className="mt-0.5 font-[family-name:var(--font-mono)] text-sm font-bold text-white">{txOverview.total_balance_usdcx.toFixed(2)}</div>
+                  </div>
+                  <div className="bg-black/90 px-3 py-2.5">
+                    <div className="font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">TRADES / FEES</div>
+                    <div className="mt-0.5 font-[family-name:var(--font-mono)] text-sm font-bold text-white">{txOverview.total_trades} (${txOverview.total_fees_usdcx.toFixed(2)})</div>
+                  </div>
+                </div>
+
+                <div className="daily-bars flex h-32 items-end gap-1.5 pt-2 sm:gap-2">
+                  {txTrend.map((day, idx) => {
+                    const barH = Math.round((day.volume / txPeakVol) * 100);
+                    return (
+                      <div key={day.date} className="flex flex-1 flex-col items-center gap-1.5">
+                        <div className="flex h-24 w-full flex-col justify-end">
+                          {day.volume > 0 ? (
+                            <div
+                              title={`${day.date}: $${day.volume.toLocaleString()} (${day.trades} orders)`}
+                              className="w-full rounded-t bg-indigo-400/90"
+                              style={{ height: `${Math.max(8, barH)}%` }}
+                            />
+                          ) : (
+                            <div className="h-1 w-full rounded bg-zinc-900" />
+                          )}
+                        </div>
+                        <span className={`font-[family-name:var(--font-mono)] text-[9px] text-zinc-500 ${idx % 2 === 1 ? "hidden sm:inline" : ""}`}>
+                          {day.date.slice(5)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <section className="hub-card">
+                <div className="hub-head p-5">
+                  <div>
+                    <h2 className="font-semibold">Titan X Volume &amp; Points Leaderboard</h2>
+                    <p className="hub-muted">Ranked by Titan X Testnet trading volume</p>
+                  </div>
+                </div>
+                {txRankings.map((row) => (
+                  <div key={row.id} className="hub-row flex items-center gap-3">
+                    <span className={`w-8 rounded-lg py-1 text-center ${row.position <= 3 ? "bg-indigo-400/15 text-indigo-200" : "text-zinc-400"}`}>{row.position}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{row.profile_name}</div>
+                      <div className="hub-muted font-mono">{shortAddr(row.metamask_address)}{row.code_used ? ` · ref:${row.code_used}` : ""}</div>
+                    </div>
+                    <span className="hidden w-28 text-right font-[family-name:var(--font-mono)] text-xs text-zinc-300 sm:inline">{row.balance_usdcx.toFixed(2)} USDCX</span>
+                    <span className="hidden w-28 text-right font-[family-name:var(--font-mono)] text-xs text-zinc-300 md:inline">${row.daily_volume.toLocaleString()} today</span>
+                    <strong className="w-28 text-right font-[family-name:var(--font-mono)] text-xs">${row.total_volume.toLocaleString()}</strong>
+                    <span className="w-20 text-right font-[family-name:var(--font-mono)] text-xs text-indigo-200">{row.points} pts</span>
+                  </div>
+                ))}
+                {!txRankings.length && <p className="hub-empty">No matching Titan X wallets.</p>}
+              </section>
+            </section>
+          )}
         </>}
       </main>
     </div>
