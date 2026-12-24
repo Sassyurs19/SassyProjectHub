@@ -11,6 +11,7 @@ from eth_account.messages import encode_defunct
 import httpx
 
 from adapters import titanx
+import main
 import store
 
 
@@ -31,11 +32,6 @@ class TitanXProtocolTests(TestCase):
             titanx.sort_query_string("?ts=2026&nonce=123"),
             "nonce=123&ts=2026",
         )
-        self.assertEqual(
-            titanx.extract_referral_code("https://testnet.titanx.cc/?ref=SOHAN269"),
-            "sohan269",
-        )
-        self.assertEqual(titanx.extract_referral_code("  sohan269 "), "sohan269")
         self.assertEqual(titanx.floor_decimal_str("1.280239", 5), "1.28023")
         self.assertEqual(titanx.floor_decimal_str("1234.9", 0), "1234")
 
@@ -88,10 +84,10 @@ class TitanXProtocolTests(TestCase):
             order_canon.encode("utf-8"),
         )
 
-    def test_mocked_login_referral_and_trade_cycle(self):
+    def test_mocked_login_and_trade_cycle(self):
         wallet = Account.create()
         calls: list[tuple[str, str, dict | None]] = []
-        state = {"open_size": 0.0, "bound": False, "code_used": "", "vol": 0.0}
+        state = {"open_size": 0.0, "vol": 0.0}
 
         def handler(request: httpx.Request) -> httpx.Response:
             path = request.url.path
@@ -116,20 +112,6 @@ class TitanXProtocolTests(TestCase):
                         "party": "party-test::123",
                     },
                 )
-            if path == "/v1/me/referral":
-                return httpx.Response(
-                    200,
-                    json={
-                        "code": "myowncode",
-                        "referrer": {"bound": state["bound"], "codeUsed": state["code_used"]},
-                    },
-                )
-            if path.startswith("/v1/referral/codes/"):
-                return httpx.Response(200, json={"valid": True})
-            if path == "/v1/me/referral/bind":
-                state["bound"] = True
-                state["code_used"] = body["code"]
-                return httpx.Response(200, json={"codeUsed": body["code"]})
             if path == "/v1/exchange/status":
                 return httpx.Response(
                     200,
@@ -219,11 +201,8 @@ class TitanXProtocolTests(TestCase):
                 client,
                 wallet.key.hex(),
                 wallet.address,
-                referral_code="https://testnet.titanx.cc/?ref=SOHAN269",
             )
             self.assertTrue(meta["fresh_login"])
-            self.assertTrue(meta["newly_bound"])
-            self.assertEqual(meta["code_used"], "sohan269")
             self.assertEqual(bundle["party"], "party-test::123")
 
             events = list(
@@ -246,6 +225,82 @@ class TitanXProtocolTests(TestCase):
             self.assertEqual(state["open_size"], 0.0)
         finally:
             client.close()
+
+    def test_missing_party_raises_value_error(self):
+        wallet = Account.create()
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            path = request.url.path
+            if path == "/v1/auth/challenge":
+                return httpx.Response(200, json={"deployment": "titan-testnet", "challenge": "c" * 64})
+            if path == "/v1/auth/session":
+                return httpx.Response(
+                    200,
+                    json={
+                        "sessionId": "d" * 64,
+                        "expiresAt": "2026-12-31T13:38:18.727Z",
+                        "accountId": "acct-noparty",
+                        "scope": "full",
+                        "party": "",
+                    },
+                )
+            raise AssertionError(f"Unexpected call {request.method} {path}")
+
+        client = titanx.TitanXClient()
+        client._http = httpx.Client(transport=httpx.MockTransport(handler))
+        try:
+            with self.assertRaises(ValueError) as ctx:
+                titanx.ensure_wallet_session(client, wallet.key.hex(), wallet.address)
+            self.assertIn("no active TitanX account party", str(ctx.exception))
+        finally:
+            client.close()
+
+    def test_cloudflare_403_flag_and_batch_fail_fast(self):
+        wallet = Account.create()
+
+        def cf_handler(_request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                403,
+                headers={"server": "cloudflare", "content-type": "text/html"},
+                text="<html><head><title>Attention Required! | Cloudflare</title></head></html>",
+            )
+
+        client = titanx.TitanXClient()
+        client._http = httpx.Client(transport=httpx.MockTransport(cf_handler))
+        try:
+            with self.assertRaises(titanx.TitanXApiError) as ctx:
+                client.login_with_evm_key(wallet.key.hex(), wallet.address)
+            self.assertEqual(ctx.exception.status, 403)
+            self.assertTrue(ctx.exception.is_cloudflare)
+            self.assertFalse(ctx.exception.is_dead_session)
+        finally:
+            client.close()
+
+        accounts = [
+            {"id": "p1", "profile_name": "Wallet 01", "metamask_address": "0x1", "has_private_key": True},
+            {"id": "p2", "profile_name": "Wallet 02", "metamask_address": "0x2", "has_private_key": True},
+        ]
+        with patch.object(
+            main,
+            "_require_titanx_workspace",
+            return_value={"project": {"name": "Titan X Testnet", "adapter": "titanx"}, "accounts": accounts},
+        ), patch.object(
+            main,
+            "_login_and_prepare_titanx",
+            side_effect=titanx.TitanXApiError(403, "403 Forbidden (Cloudflare WAF)", is_cloudflare=True),
+        ) as mock_login:
+            events = list(
+                main._execute_titanx_login_sync(
+                    "uid1",
+                    "titanx",
+                    main.TitanXLoginRequest(),
+                )
+            )
+        mock_login.assert_called_once()
+        types = [e["type"] for e in events]
+        self.assertEqual(types, ["start", "progress", "error", "done"])
+        self.assertIn("Cloudflare WAF", events[2]["detail"])
+        self.assertEqual(events[3]["failed"], 1)
 
 
 class ProjectIsolationTests(TestCase):

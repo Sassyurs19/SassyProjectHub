@@ -21,10 +21,10 @@ from adapters.gas_distributor import (
     stream_shuffled_gas_transfers,
 )
 from adapters.titanx import (
+    TitanXApiError,
     TitanXClient,
     close_market_position,
     ensure_wallet_session,
-    extract_referral_code,
     run_wallet_trade_cycle,
 )
 from auth import AuthUser, require_allowed_user
@@ -864,14 +864,12 @@ def api_buzz_project(
 class TitanXLoginRequest(BaseModel):
     profile_id: str | None = None
     profile_ids: list[str] | None = None
-    referral_code: str = ""
     force_relogin: bool = False
 
 
 class TitanXTradeRequest(BaseModel):
     profile_id: str | None = None
     profile_ids: list[str] | None = None
-    referral_code: str = ""
     markets: list[str] = Field(
         default_factory=lambda: ["BTC-USDCX", "ETH-USDCX", "SOL-USDCX", "CC-USDCX"],
         min_length=1,
@@ -909,7 +907,6 @@ def _login_and_prepare_titanx(
     slug: str,
     acct: dict[str, Any],
     *,
-    referral_code: str = "",
     force_relogin: bool = False,
 ) -> tuple[TitanXClient, dict[str, Any], dict[str, Any]]:
     pid = acct["id"]
@@ -929,7 +926,6 @@ def _login_and_prepare_titanx(
             pk,
             mm_addr,
             cached_bundle=cached,
-            referral_code=referral_code,
         )
     except Exception:
         client.close()
@@ -946,9 +942,6 @@ def _login_and_prepare_titanx(
         expires_at=bundle["expires_at"],
         account_id=bundle["account_id"],
         party=bundle["party"],
-        referrer_bound=meta["referrer_bound"],
-        code_used=meta["code_used"],
-        own_referral_code=meta["own_referral_code"],
     )
     bundle.pop("session_priv_hex", None)
     return client, bundle, meta
@@ -961,13 +954,11 @@ def _execute_titanx_login_sync(
 ):
     workspace = _require_titanx_workspace(uid, slug)
     accounts = _select_target_accounts(workspace, slug, body.profile_id, body.profile_ids)
-    clean_ref = extract_referral_code(body.referral_code) if body.referral_code.strip() else ""
 
     total = len(accounts)
     yield {"type": "start", "mode": "titanx_login", "total": total, "project": workspace["project"]["name"]}
 
     ok_count = 0
-    onboard_count = 0
     fail_count = 0
 
     for idx, acct in enumerate(accounts, start=1):
@@ -982,21 +973,14 @@ def _execute_titanx_login_sync(
                 uid,
                 slug,
                 acct,
-                referral_code=clean_ref,
                 force_relogin=body.force_relogin,
             )
-            if meta.get("needs_onboard"):
-                onboard_count += 1
-                sync_titanx_account_stats(
-                    uid,
-                    slug,
-                    pid,
-                    {
-                        "needs_onboard": True,
-                        "last_status": "Skipped",
-                        "last_error": "Needs initial Turnstile deposit once on testnet.titanx.cc",
-                    },
-                )
+            snap = client.fetch_account_snapshot()
+            snap["last_status"] = "Success"
+            snap["last_error"] = ""
+            sync_titanx_account_stats(uid, slug, pid, snap)
+
+            if meta.get("fresh_login"):
                 record_titanx_history(
                     uid,
                     slug,
@@ -1004,34 +988,6 @@ def _execute_titanx_login_sync(
                     pname,
                     mm_addr,
                     action="login",
-                    status="Skipped",
-                    error="Wallet not yet onboarded on testnet.titanx.cc",
-                )
-                yield {
-                    "type": "result",
-                    "profile_id": pid,
-                    "profile_name": pname,
-                    "status": "NeedsOnboard",
-                    "reason": "Needs first deposit in browser (Turnstile)",
-                }
-                continue
-
-            snap = client.fetch_account_snapshot()
-            snap["referrer_bound"] = meta["referrer_bound"]
-            snap["code_used"] = meta["code_used"]
-            snap["own_referral_code"] = meta["own_referral_code"]
-            snap["last_status"] = "Success"
-            snap["last_error"] = ""
-            sync_titanx_account_stats(uid, slug, pid, snap)
-
-            if meta.get("fresh_login") or meta.get("newly_bound"):
-                record_titanx_history(
-                    uid,
-                    slug,
-                    pid,
-                    pname,
-                    mm_addr,
-                    action="referral" if meta.get("newly_bound") else "login",
                     status="Success",
                     error="",
                 )
@@ -1045,10 +1001,20 @@ def _execute_titanx_login_sync(
                 "daily_volume": snap["daily_volume"],
                 "total_volume": snap["total_volume"],
                 "points_total": snap["points_total"],
-                "code_used": meta["code_used"],
-                "newly_bound": bool(meta.get("newly_bound")),
                 "fresh_login": bool(meta.get("fresh_login")),
             }
+        except TitanXApiError as exc:
+            fail_count += 1
+            if exc.is_cloudflare:
+                yield {
+                    "type": "error",
+                    "detail": "Blocked by Cloudflare WAF on testnet-api.titanx.cc (403). Stopping batch.",
+                }
+                break
+            clear_titanx_session(uid, slug, pid)
+            sync_titanx_account_stats(uid, slug, pid, {"last_status": "Failed", "last_error": str(exc)})
+            record_titanx_history(uid, slug, pid, pname, mm_addr, action="login", status="Failed", error=str(exc))
+            yield {"type": "result", "profile_id": pid, "profile_name": pname, "status": "Failed", "error": str(exc)}
         except Exception as exc:
             fail_count += 1
             clear_titanx_session(uid, slug, pid)
@@ -1084,7 +1050,7 @@ def _execute_titanx_login_sync(
         "mode": "titanx_login",
         "total": total,
         "success": ok_count,
-        "skipped": onboard_count,
+        "skipped": 0,
         "failed": fail_count,
     }
 
@@ -1099,7 +1065,6 @@ def _execute_titanx_trade(
     if body.shuffled and len(accounts) > 1:
         random.shuffle(accounts)
 
-    clean_ref = extract_referral_code(body.referral_code) if body.referral_code.strip() else ""
     min_lev = min(body.min_leverage, body.max_leverage)
     max_lev = max(body.min_leverage, body.max_leverage)
     pct_min = min(body.size_pct_min, body.size_pct_max)
@@ -1126,23 +1091,7 @@ def _execute_titanx_trade(
         wallet_vol = 0.0
         wallet_trades = 0
         try:
-            client, _bundle, meta = _login_and_prepare_titanx(uid, slug, acct, referral_code=clean_ref)
-            if meta.get("needs_onboard"):
-                skipped_wallets += 1
-                sync_titanx_account_stats(
-                    uid,
-                    slug,
-                    pid,
-                    {"needs_onboard": True, "last_status": "Skipped", "last_error": "Needs browser onboarding"},
-                )
-                yield {
-                    "type": "result",
-                    "profile_id": pid,
-                    "profile_name": pname,
-                    "status": "NeedsOnboard",
-                    "reason": "Needs first deposit in browser (Turnstile)",
-                }
-                continue
+            client, _bundle, _meta = _login_and_prepare_titanx(uid, slug, acct)
 
             for evt in run_wallet_trade_cycle(
                 client,
@@ -1178,24 +1127,14 @@ def _execute_titanx_trade(
                         fee_usdcx=float(evt.get("fee_usdcx") or 0),
                         order_id=str(evt.get("order_id") or ""),
                     )
-                    yield {
-                        "type": "trade",
-                        "profile_id": pid,
-                        "profile_name": pname,
-                        **evt,
-                    }
-                else:
-                    yield {
-                        "type": "trade",
-                        "profile_id": pid,
-                        "profile_name": pname,
-                        **evt,
-                    }
+                yield {
+                    "type": "trade",
+                    "profile_id": pid,
+                    "profile_name": pname,
+                    **evt,
+                }
 
             snap = client.fetch_account_snapshot()
-            snap["referrer_bound"] = meta["referrer_bound"]
-            snap["code_used"] = meta["code_used"]
-            snap["own_referral_code"] = meta["own_referral_code"]
             snap["last_status"] = "Success" if wallet_trades > 0 else "Skipped"
             snap["last_error"] = ""
             if wallet_trades > 0:
@@ -1224,6 +1163,17 @@ def _execute_titanx_trade(
                     "status": "Skipped",
                     "reason": "Balance below floor or daily volume target already reached",
                 }
+        except TitanXApiError as exc:
+            fail_wallets += 1
+            if exc.is_cloudflare:
+                yield {
+                    "type": "error",
+                    "detail": "Blocked by Cloudflare WAF on testnet-api.titanx.cc (403). Stopping batch.",
+                }
+                break
+            sync_titanx_account_stats(uid, slug, pid, {"last_status": "Failed", "last_error": str(exc)})
+            record_titanx_history(uid, slug, pid, pname, mm_addr, action="trade_error", status="Failed", error=str(exc))
+            yield {"type": "result", "profile_id": pid, "profile_name": pname, "status": "Failed", "error": str(exc)}
         except Exception as exc:
             fail_wallets += 1
             sync_titanx_account_stats(uid, slug, pid, {"last_status": "Failed", "last_error": str(exc)})
@@ -1283,11 +1233,7 @@ def _execute_titanx_close_all(
 
         client: TitanXClient | None = None
         try:
-            client, _bundle, meta = _login_and_prepare_titanx(uid, slug, acct)
-            if meta.get("needs_onboard"):
-                skipped_wallets += 1
-                yield {"type": "result", "profile_id": pid, "profile_name": pname, "status": "Skipped", "reason": "Needs browser onboarding"}
-                continue
+            client, _bundle, _meta = _login_and_prepare_titanx(uid, slug, acct)
 
             specs = {m["market"]: m for m in client.get_markets()}
             closed_count = 0
@@ -1324,6 +1270,15 @@ def _execute_titanx_close_all(
             else:
                 skipped_wallets += 1
                 yield {"type": "result", "profile_id": pid, "profile_name": pname, "status": "Skipped", "reason": "No open positions"}
+        except TitanXApiError as exc:
+            fail_wallets += 1
+            if exc.is_cloudflare:
+                yield {
+                    "type": "error",
+                    "detail": "Blocked by Cloudflare WAF on testnet-api.titanx.cc (403). Stopping batch.",
+                }
+                break
+            yield {"type": "result", "profile_id": pid, "profile_name": pname, "status": "Failed", "error": str(exc)}
         except Exception as exc:
             fail_wallets += 1
             yield {"type": "result", "profile_id": pid, "profile_name": pname, "status": "Failed", "error": str(exc)}

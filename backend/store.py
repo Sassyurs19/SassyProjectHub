@@ -82,10 +82,6 @@ def _default_account_doc(profile_id: str, default_region: str, *, is_titanx: boo
                 "session_expires_at": "",
                 "party": "",
                 "account_id": "",
-                "needs_onboard": False,
-                "referrer_bound": False,
-                "code_used": "",
-                "own_referral_code": "",
                 "balance_usdcx": 0.0,
                 "account_value_usdcx": 0.0,
                 "daily_volume": 0.0,
@@ -160,7 +156,7 @@ def touch_user_and_seed_defaults(uid: str, email: str, name: str) -> None:
             {
                 "slug": "titanx",
                 "name": "Titan X Testnet",
-                "description": "Canton Network perpetual futures DEX — EVM login, referral sync & randomized volume trading.",
+                "description": "Canton Network perpetual futures DEX — private-key login, randomized volume trading & points tracker.",
                 "chain": "Canton Testnet",
                 "contract_address": "",
                 "adapter": "titanx",
@@ -397,10 +393,6 @@ def get_project_workspace(uid: str, slug: str) -> dict[str, Any]:
                     "session_expires_at": acct.get("session_expires_at", ""),
                     "party": acct.get("party", ""),
                     "account_id": acct.get("account_id", ""),
-                    "needs_onboard": bool(acct.get("needs_onboard", False)),
-                    "referrer_bound": bool(acct.get("referrer_bound", False)),
-                    "code_used": acct.get("code_used", ""),
-                    "own_referral_code": acct.get("own_referral_code", ""),
                     "balance_usdcx": round(float(acct.get("balance_usdcx", 0) or 0), 4),
                     "account_value_usdcx": round(float(acct.get("account_value_usdcx", 0) or 0), 4),
                     "daily_volume": round(float(acct.get("daily_volume", 0) or 0), 2) if traded_today else 0.0,
@@ -1206,9 +1198,6 @@ def get_titanx_session_bundle(uid: str, slug: str, profile_id: str) -> dict[str,
         "expires_at": acct.get("session_expires_at", ""),
         "account_id": acct.get("account_id", ""),
         "party": acct.get("party", ""),
-        "referrer_bound": bool(acct.get("referrer_bound", False)),
-        "code_used": acct.get("code_used", ""),
-        "own_referral_code": acct.get("own_referral_code", ""),
     }
 
 
@@ -1222,9 +1211,6 @@ def save_titanx_session_bundle(
     expires_at: str,
     account_id: str,
     party: str,
-    referrer_bound: bool = False,
-    code_used: str = "",
-    own_referral_code: str = "",
 ) -> None:
     """Persist TitanX session metadata and AES-256-GCM encrypted Ed25519 session key."""
     db = get_firestore_client()
@@ -1246,10 +1232,6 @@ def save_titanx_session_bundle(
             "session_expires_at": expires_at,
             "account_id": account_id,
             "party": party or "",
-            "needs_onboard": not bool(party),
-            "referrer_bound": referrer_bound,
-            "code_used": code_used,
-            "own_referral_code": own_referral_code,
             "last_verified_at": _utc_iso(),
         },
         merge=True,
@@ -1305,11 +1287,7 @@ def sync_titanx_account_stats(
         "total_volume",
         "daily_pnl",
         "open_positions_count",
-        "referrer_bound",
-        "code_used",
-        "own_referral_code",
         "website_rank",
-        "needs_onboard",
         "last_status",
         "last_error",
     ):
@@ -1598,7 +1576,6 @@ def get_analysis_overview(uid: str) -> dict[str, Any]:
                 "balance_usdcx": float(a.get("balance_usdcx") or 0),
                 "session_active": bool(a.get("session_active")),
                 "traded_today": bool(a.get("traded_today")),
-                "code_used": a.get("code_used") or "",
             }
             for a in titanx_accounts
         ],

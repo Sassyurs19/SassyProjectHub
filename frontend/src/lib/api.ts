@@ -61,10 +61,6 @@ export interface AccountRow {
   session_expires_at?: string;
   party?: string;
   account_id?: string;
-  needs_onboard?: boolean;
-  referrer_bound?: boolean;
-  code_used?: string;
-  own_referral_code?: string;
   balance_usdcx?: number;
   account_value_usdcx?: number;
   daily_volume?: number;
@@ -342,7 +338,6 @@ export interface AnalysisOverview {
       balance_usdcx: number;
       session_active: boolean;
       traded_today: boolean;
-      code_used: string;
     }[];
   };
 }
@@ -617,8 +612,6 @@ export interface TitanXStreamEvent {
   daily_volume?: number;
   total_volume?: number;
   points_total?: number;
-  code_used?: string;
-  newly_bound?: boolean;
   fresh_login?: boolean;
   wallet_volume?: number;
   wallet_trades?: number;
@@ -633,7 +626,6 @@ export async function streamTitanXLoginSync(
   payload: {
     profile_id?: string | null;
     profile_ids?: string[] | null;
-    referral_code?: string;
     force_relogin?: boolean;
   },
   onEvent: (event: TitanXStreamEvent) => void
@@ -650,7 +642,6 @@ export async function streamTitanXTrade(
   payload: {
     profile_id?: string | null;
     profile_ids?: string[] | null;
-    referral_code?: string;
     markets: string[];
     min_leverage: number;
     max_leverage: number;

@@ -350,7 +350,7 @@ export default function AnalysisPage() {
                     <span className={`w-8 rounded-lg py-1 text-center ${row.position <= 3 ? "bg-indigo-400/15 text-indigo-200" : "text-zinc-400"}`}>{row.position}</span>
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium">{row.profile_name}</div>
-                      <div className="hub-muted font-mono">{shortAddr(row.metamask_address)}{row.code_used ? ` · ref:${row.code_used}` : ""}</div>
+                      <div className="hub-muted font-mono">{shortAddr(row.metamask_address)}</div>
                     </div>
                     <span className="hidden w-28 text-right font-[family-name:var(--font-mono)] text-xs text-zinc-300 sm:inline">{row.balance_usdcx.toFixed(2)} USDCX</span>
                     <span className="hidden w-28 text-right font-[family-name:var(--font-mono)] text-xs text-zinc-300 md:inline">${row.daily_volume.toLocaleString()} today</span>

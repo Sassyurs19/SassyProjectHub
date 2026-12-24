@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   Activity,
   ArrowLeft,
+  ChevronDown,
   KeyRound,
   LogIn,
   Play,
@@ -59,13 +60,12 @@ export function TitanXWorkspace({
   onReload: () => Promise<void>;
 }) {
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<"all" | "active" | "traded" | "open_pos" | "onboard">("all");
+  const [filter, setFilter] = useState<"all" | "active" | "traded" | "open_pos">("all");
   const [sortBy, setSortBy] = useState<"name" | "volume" | "points" | "balance">("name");
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
 
-  // Login & Referral state
-  const [referralInput, setReferralInput] = useState("");
   const [forceRelogin, setForceRelogin] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   // Randomized Auto-Trade config
   const [markets, setMarkets] = useState<string[]>(["BTC-USDCX", "ETH-USDCX", "SOL-USDCX", "CC-USDCX"]);
@@ -93,14 +93,12 @@ export function TitanXWorkspace({
       if (filter === "active" && !a.session_active) return false;
       if (filter === "traded" && !a.traded_today) return false;
       if (filter === "open_pos" && !(a.open_positions_count && a.open_positions_count > 0)) return false;
-      if (filter === "onboard" && !a.needs_onboard) return false;
       if (!q) return true;
       return (
         a.profile_name.toLowerCase().includes(q) ||
         a.email.toLowerCase().includes(q) ||
         a.chrome_dir.toLowerCase().includes(q) ||
-        a.metamask_address.toLowerCase().includes(q) ||
-        (a.code_used || "").toLowerCase().includes(q)
+        a.metamask_address.toLowerCase().includes(q)
       );
     });
     list.sort((a, b) => {
@@ -157,7 +155,6 @@ export function TitanXWorkspace({
         slug,
         {
           profile_ids: selectedIds.length ? selectedIds : null,
-          referral_code: referralInput.trim(),
           force_relogin: forceRelogin,
         },
         (ev) => {
@@ -168,26 +165,19 @@ export function TitanXWorkspace({
           } else if (ev.type === "result") {
             setProgress((p) => ({ ...p, current: p.current + 1 }));
             if (ev.status === "Success") {
-              const refTag = ev.newly_bound
-                ? ` · Ref bound (${ev.code_used})`
-                : ev.code_used
-                ? ` · Ref: ${ev.code_used}`
-                : "";
               setLogs((p) => [
                 ...p,
                 `[${ev.profile_name}] OK (${ev.fresh_login ? "new session" : "cached"}) · Bal $${Number(
                   ev.balance_usdcx || 0
-                ).toFixed(2)} · Vol $${Number(ev.total_volume || 0).toLocaleString()} · ${ev.points_total || 0} pts${refTag}`,
+                ).toFixed(2)} · Vol $${Number(ev.total_volume || 0).toLocaleString()} · ${ev.points_total || 0} pts`,
               ]);
-            } else if (ev.status === "NeedsOnboard") {
-              setLogs((p) => [...p, `[${ev.profile_name}] NEEDS ONBOARD (${ev.reason})`]);
             } else {
               setLogs((p) => [...p, `[${ev.profile_name}] FAILED: ${ev.error || ev.reason || "Error"}`]);
             }
           } else if (ev.type === "done") {
             setLogs((p) => [
               ...p,
-              `✓ Login/Sync done -> OK: ${ev.success} | Needs Onboard: ${ev.skipped} | Failed: ${ev.failed}`,
+              `✓ Login/Sync done -> OK: ${ev.success} | Skipped: ${ev.skipped} | Failed: ${ev.failed}`,
             ]);
           } else if (ev.type === "error") {
             setLogs((p) => [...p, `! Error: ${ev.detail}`]);
@@ -214,7 +204,6 @@ export function TitanXWorkspace({
         slug,
         {
           profile_ids: selectedIds.length ? selectedIds : null,
-          referral_code: referralInput.trim(),
           markets,
           min_leverage: minLeverage,
           max_leverage: maxLeverage,
@@ -261,7 +250,7 @@ export function TitanXWorkspace({
                 ...p,
                 `[${ev.profile_name}] COMPLETE · Session Vol $${Number(ev.wallet_volume || 0).toLocaleString()} · Daily Vol $${Number(ev.daily_volume || 0).toLocaleString()} · Bal $${Number(ev.balance_usdcx || 0).toFixed(2)} · ${ev.points_total || 0} pts`,
               ]);
-            } else if (ev.status === "NeedsOnboard" || ev.status === "Skipped") {
+            } else if (ev.status === "Skipped") {
               setLogs((p) => [...p, `[${ev.profile_name}] SKIPPED (${ev.reason})`]);
             } else {
               setLogs((p) => [...p, `[${ev.profile_name}] FAILED: ${ev.error || "Error"}`]);
@@ -360,7 +349,6 @@ export function TitanXWorkspace({
         </button>
       </header>
 
-      {/* Isolated TitanX KPI Strip */}
       <div className="grid grid-cols-2 gap-[1px] overflow-hidden rounded-xl border border-zinc-800/60 bg-zinc-900/60 sm:grid-cols-4">
         <KpiBox label="Today Volume" value={fmtUsd(project?.daily_volume)} />
         <KpiBox label="Total Volume" value={fmtUsd(project?.total_volume)} />
@@ -374,222 +362,133 @@ export function TitanXWorkspace({
         </p>
       )}
 
-      {/* Login, Referral & Trade Execution Controls */}
-      <section className="hub-card space-y-4 p-4 sm:p-5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-          <div className="flex-1 space-y-1.5">
-            <label className="block font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-wider text-zinc-400">
-              Referral Link or Code (auto-binds unbound wallets on login)
-            </label>
-            <input
-              type="text"
-              className="hub-field w-full"
-              placeholder="e.g. https://testnet.titanx.cc/?ref=SOHAN269 or sohan269"
-              value={referralInput}
-              disabled={busy}
-              onChange={(e) => setReferralInput(e.target.value)}
-            />
-          </div>
-          <label className="flex items-center gap-2 text-xs text-zinc-300">
+      {/* Primary Action Bar matching 4DLabs simplicity */}
+      <div className="hub-head">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="hub-btn"
+            disabled={busy || !accounts.length}
+            onClick={handleLoginSync}
+          >
+            {runningMode === "login" ? (
+              <RefreshCw size={15} className="animate-spin" />
+            ) : (
+              <LogIn size={15} />
+            )}
+            {runningMode === "login"
+              ? "Logging in..."
+              : selectedIds.length
+              ? `Login & Sync (${selectedIds.length})`
+              : `Login & Sync All (${accounts.length})`}
+          </button>
+          <button
+            type="button"
+            className="hub-btn text-amber-200 hover:border-amber-500/40"
+            disabled={busy || !accounts.length}
+            onClick={handleCloseAll}
+          >
+            <ShieldAlert size={15} />
+            {runningMode === "close" ? "Closing..." : "Close Open"}
+          </button>
+          <label className="ml-1 flex items-center gap-1.5 text-xs text-zinc-400">
             <input
               type="checkbox"
               checked={forceRelogin}
               disabled={busy}
               onChange={(e) => setForceRelogin(e.target.checked)}
             />
-            Force fresh EVM login
+            Force login
           </label>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className="hub-btn"
-              disabled={busy || !accounts.length}
-              onClick={handleLoginSync}
-            >
-              {runningMode === "login" ? (
-                <RefreshCw size={15} className="animate-spin" />
-              ) : (
-                <LogIn size={15} />
-              )}
-              {runningMode === "login"
-                ? "Logging in..."
-                : selectedIds.length
-                ? `Login & Sync (${selectedIds.length})`
-                : `Login & Sync All (${accounts.length})`}
-            </button>
-            <button
-              type="button"
-              className="hub-btn text-amber-200 hover:border-amber-500/40"
-              disabled={busy || !accounts.length}
-              onClick={handleCloseAll}
-            >
-              <ShieldAlert size={15} />
-              {runningMode === "close" ? "Closing..." : "Close Open Pos"}
-            </button>
-          </div>
         </div>
 
-        <div className="border-t border-zinc-800/60 pt-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-wider text-zinc-400">
-              Randomized Volume Strategy (Max Available Sizing)
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {ALL_MARKETS.map((mkt) => {
-                const active = markets.includes(mkt);
-                return (
-                  <button
-                    key={mkt}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => toggleMarket(mkt)}
-                    className={`rounded-lg border px-2.5 py-1 font-[family-name:var(--font-mono)] text-[11px] transition ${
-                      active
-                        ? "border-white/60 bg-white text-black font-semibold"
-                        : "border-zinc-800 bg-black text-zinc-400 hover:text-white"
-                    }`}
-                  >
-                    {mkt.replace("-USDCX", "")}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+        <button
+          type="button"
+          className="hub-btn hub-primary"
+          disabled={busy || !accounts.length}
+          onClick={handleRunTrade}
+        >
+          <Play size={15} />
+          {runningMode === "trade"
+            ? "Auto-Trading..."
+            : selectedIds.length
+            ? `Run Auto-Trade (${selectedIds.length})`
+            : `Run Auto-Trade All (${accounts.length})`}
+        </button>
+      </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <NumberField
-              label="Min Lev"
-              value={minLeverage}
-              min={1}
-              max={20}
-              disabled={busy}
-              onChange={setMinLeverage}
-            />
-            <NumberField
-              label="Max Lev"
-              value={maxLeverage}
-              min={1}
-              max={20}
-              disabled={busy}
-              onChange={setMaxLeverage}
-            />
-            <NumberField
-              label="Min Size %"
-              value={sizePctMin}
-              min={5}
-              max={99}
-              disabled={busy}
-              onChange={setSizePctMin}
-            />
-            <NumberField
-              label="Max Size %"
-              value={sizePctMax}
-              min={5}
-              max={99}
-              disabled={busy}
-              onChange={setSizePctMax}
-            />
-            <NumberField
-              label="Min Hold (s)"
-              value={minHoldSec}
-              min={0}
-              max={3600}
-              disabled={busy}
-              onChange={setMinHoldSec}
-            />
-            <NumberField
-              label="Max Hold (s)"
-              value={maxHoldSec}
-              min={0}
-              max={3600}
-              disabled={busy}
-              onChange={setMaxHoldSec}
-            />
-            <NumberField
-              label="Trades / Wallet"
-              value={tradesPerWallet}
-              min={1}
-              max={50}
-              disabled={busy}
-              onChange={setTradesPerWallet}
-            />
-            <NumberField
-              label="Daily Target $"
-              value={dailyVolumeTarget}
-              min={0}
-              step={1000}
-              disabled={busy}
-              onChange={setDailyVolumeTarget}
-            />
-            <NumberField
-              label="Min Bal (USDCX)"
-              value={minBalanceUsdcx}
-              min={0}
-              step={5}
-              disabled={busy}
-              onChange={setMinBalanceUsdcx}
-            />
-            <NumberField
-              label="Slippage (bps)"
-              value={slippageBps}
-              min={5}
-              max={500}
-              disabled={busy}
-              onChange={setSlippageBps}
-            />
-            <NumberField
-              label="Min Delay (s)"
-              value={minWalletDelaySec}
-              min={0}
-              step={0.5}
-              disabled={busy}
-              onChange={setMinWalletDelaySec}
-            />
-            <NumberField
-              label="Max Delay (s)"
-              value={maxWalletDelaySec}
-              min={0}
-              step={0.5}
-              disabled={busy}
-              onChange={setMaxWalletDelaySec}
-            />
+      {/* Compact Randomized Volume Controls */}
+      <section className="hub-card space-y-3 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {ALL_MARKETS.map((mkt) => {
+              const active = markets.includes(mkt);
+              return (
+                <button
+                  key={mkt}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => toggleMarket(mkt)}
+                  className={`rounded-lg border px-2.5 py-1 font-[family-name:var(--font-mono)] text-[11px] transition ${
+                    active
+                      ? "border-white/60 bg-white font-semibold text-black"
+                      : "border-zinc-800 bg-black text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  {mkt.replace("-USDCX", "")}
+                </button>
+              );
+            })}
           </div>
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((v) => !v)}
+            className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white"
+          >
+            Advanced
+            <ChevronDown size={14} className={`transition ${showAdvanced ? "rotate-180" : ""}`} />
+          </button>
+        </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <label className="flex items-center gap-2 text-xs text-zinc-300">
-              <input
-                type="checkbox"
-                checked={shuffled}
-                disabled={busy}
-                onChange={(e) => setShuffled(e.target.checked)}
-              />
-              Shuffle wallet execution order
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+          <NumberField label="Min Lev" value={minLeverage} min={1} max={20} disabled={busy} onChange={setMinLeverage} />
+          <NumberField label="Max Lev" value={maxLeverage} min={1} max={20} disabled={busy} onChange={setMaxLeverage} />
+          <NumberField label="Min Size %" value={sizePctMin} min={5} max={99} disabled={busy} onChange={setSizePctMin} />
+          <NumberField label="Max Size %" value={sizePctMax} min={5} max={99} disabled={busy} onChange={setSizePctMax} />
+          <NumberField label="Min Hold (s)" value={minHoldSec} min={0} max={3600} disabled={busy} onChange={setMinHoldSec} />
+          <NumberField label="Max Hold (s)" value={maxHoldSec} min={0} max={3600} disabled={busy} onChange={setMaxHoldSec} />
+          <NumberField label="Trades / Wallet" value={tradesPerWallet} min={1} max={50} disabled={busy} onChange={setTradesPerWallet} />
+          <NumberField label="Daily Target $" value={dailyVolumeTarget} min={0} step={1000} disabled={busy} onChange={setDailyVolumeTarget} />
+        </div>
+
+        {showAdvanced && (
+          <div className="grid grid-cols-2 gap-3 border-t border-zinc-800/60 pt-3 sm:grid-cols-5">
+            <NumberField label="Min Bal (USDCX)" value={minBalanceUsdcx} min={0} step={5} disabled={busy} onChange={setMinBalanceUsdcx} />
+            <NumberField label="Slippage (bps)" value={slippageBps} min={5} max={500} disabled={busy} onChange={setSlippageBps} />
+            <NumberField label="Min Delay (s)" value={minWalletDelaySec} min={0} step={0.5} disabled={busy} onChange={setMinWalletDelaySec} />
+            <NumberField label="Max Delay (s)" value={maxWalletDelaySec} min={0} step={0.5} disabled={busy} onChange={setMaxWalletDelaySec} />
+            <label className="flex items-end pb-2 text-xs text-zinc-300">
+              <span className="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={shuffled}
+                  disabled={busy}
+                  onChange={(e) => setShuffled(e.target.checked)}
+                />
+                Shuffle wallet order
+              </span>
             </label>
-            <button
-              type="button"
-              className="hub-btn hub-primary"
-              disabled={busy || !accounts.length}
-              onClick={handleRunTrade}
-            >
-              <Play size={15} />
-              {runningMode === "trade"
-                ? "Auto-Trading..."
-                : selectedIds.length
-                ? `Run Auto-Trade (${selectedIds.length})`
-                : `Run Auto-Trade All (${accounts.length})`}
-            </button>
           </div>
-        </div>
+        )}
       </section>
 
       <RunPanel lines={logs} progress={progress} busy={busy} close={() => setLogs([])} />
 
-      {/* Shared Saved Chrome Profiles Table */}
       <section className="hub-card">
         <div className="hub-head p-4">
           <input
             aria-label="Search profiles"
-            placeholder="Search name, Chrome dir, wallet or referral"
+            placeholder="Search name, Chrome dir or wallet"
             className="hub-field w-full sm:w-72"
             value={search}
             onChange={(e) => {
@@ -612,9 +511,6 @@ export function TitanXWorkspace({
               <option value="traded">Traded today ({tradedTodayCount})</option>
               <option value="open_pos">
                 Open position ({accounts.filter((a) => (a.open_positions_count || 0) > 0).length})
-              </option>
-              <option value="onboard">
-                Needs onboard ({accounts.filter((a) => a.needs_onboard).length})
               </option>
             </select>
             <select
@@ -675,9 +571,6 @@ export function TitanXWorkspace({
               </div>
               <div className="hub-muted flex flex-wrap items-center gap-2 font-mono">
                 <span>{shortAddr(a.metamask_address)}</span>
-                {a.code_used && (
-                  <span className="text-indigo-300">ref:{a.code_used}</span>
-                )}
                 {(a.open_positions_count || 0) > 0 && (
                   <span className="inline-flex items-center gap-1 text-amber-300">
                     <Activity size={11} /> {a.open_positions_count} open
@@ -701,14 +594,12 @@ export function TitanXWorkspace({
                 {a.total_score} pts
               </div>
               <div className="mt-0.5 text-[11px]">
-                {a.needs_onboard ? (
-                  <span className="text-amber-300">Needs onboard</span>
-                ) : a.session_active ? (
+                {a.session_active ? (
                   <span className="inline-flex items-center gap-1 text-emerald-300">
                     <KeyRound size={10} /> Session OK
                   </span>
                 ) : (
-                  <span className="text-zinc-400">Not logged in</span>
+                  <span className="text-zinc-400">Pending</span>
                 )}
               </div>
             </div>

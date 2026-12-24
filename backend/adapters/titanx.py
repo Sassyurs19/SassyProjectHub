@@ -9,7 +9,7 @@ import random
 import re
 import time
 from typing import Any, Iterator
-from urllib.parse import parse_qs, quote, urlencode, urlparse
+from urllib.parse import quote, urlencode
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -31,7 +31,6 @@ DEFAULT_PRICE_DECIMALS = {
 }
 
 _DEC_RE = re.compile(r"^(-?)(\d*)(?:\.(\d*))?$")
-_REF_CODE_RE = re.compile(r"^[a-z0-9_-]{3,32}$")
 
 
 def pad_field(label: str, value: Any) -> str:
@@ -77,26 +76,6 @@ def sort_query_string(query: str) -> str:
     segs = [s for s in q.split("&") if s]
     segs.sort(key=lambda s: (s.split("=", 1)[0]).encode("utf-8"))
     return "&".join(segs)
-
-
-def extract_referral_code(raw: str | None) -> str:
-    """Extract normalized lowercase referral code from a raw code or ?ref= URL."""
-    if not raw:
-        return ""
-    cleaned = raw.strip()
-    if not cleaned:
-        return ""
-    if "://" in cleaned or "ref=" in cleaned.lower():
-        parsed = urlparse(cleaned if "://" in cleaned else f"https://testnet.titanx.cc/?{cleaned.lstrip('?')}")
-        qs = parse_qs(parsed.query)
-        for key in ("ref", "code", "referral"):
-            if key in qs and qs[key]:
-                cleaned = qs[key][0].strip()
-                break
-    code = cleaned.lower()
-    if not _REF_CODE_RE.fullmatch(code):
-        raise ValueError("Referral code must be 3–32 alphanumeric/dash/underscore characters.")
-    return code
 
 
 def floor_decimal_str(value: Decimal | float | str, decimals: int) -> str:
@@ -199,18 +178,6 @@ def build_cancel_canonical(session_id: str, order_id: str, nonce: int, ts_dt: da
     )
 
 
-def build_referral_bind_canonical(session_id: str, code: str, nonce: int, ts_dt: datetime) -> str:
-    return "\n".join(
-        [
-            "Daml-Perp-Referral-Bind v=1",
-            pad_field("sessionId", session_id),
-            pad_field("code", code.lower()),
-            pad_field("nonce", nonce),
-            pad_field("ts", fmt_ts_canon(ts_dt)),
-        ]
-    )
-
-
 def build_leverage_canonical(
     session_id: str,
     market: str,
@@ -293,14 +260,15 @@ def infer_price_decimals(orderbook: dict[str, Any], market: str) -> int:
 
 
 class TitanXApiError(RuntimeError):
-    def __init__(self, status: int, message: str, code: str = ""):
+    def __init__(self, status: int, message: str, code: str = "", *, is_cloudflare: bool = False):
         super().__init__(message)
         self.status = status
         self.code = code
+        self.is_cloudflare = is_cloudflare
 
     @property
     def is_dead_session(self) -> bool:
-        return self.status in (401, 403) and (
+        return (not self.is_cloudflare) and self.status in (401, 403) and (
             "session" in str(self).lower() or "session" in self.code.lower() or self.status == 401
         )
 
@@ -476,6 +444,18 @@ class TitanXClient:
         self._sync_clock(resp, t0, t1)
 
         if not resp.is_success:
+            server_hdr = (resp.headers.get("server") or "").lower()
+            body_lower = (resp.text or "").lower()
+            is_cf = resp.status_code == 403 and (
+                "cloudflare" in server_hdr or "attention required" in body_lower
+            )
+            if is_cf:
+                raise TitanXApiError(
+                    resp.status_code,
+                    f"Blocked by Cloudflare WAF on {path} (403).",
+                    code="cloudflare_waf",
+                    is_cloudflare=True,
+                )
             msg = f"{resp.status_code} {resp.reason_phrase} on {path}"
             code = ""
             try:
@@ -503,13 +483,6 @@ class TitanXClient:
     def get_mark(self, market: str) -> dict[str, Any]:
         return self._raw_request("GET", f"/v1/markets/{quote(market)}/mark", signed=False)
 
-    def check_referral_code(self, code: str) -> bool:
-        try:
-            res = self._raw_request("GET", f"/v1/referral/codes/{quote(code.upper())}", signed=False)
-            return bool(res.get("valid"))
-        except TitanXApiError:
-            return False
-
     # ---------- Signed Private Read Endpoints ----------
 
     def get_me(self) -> dict[str, Any]:
@@ -520,29 +493,6 @@ class TitanXClient:
             "GET",
             "/v1/me",
             query_params={"nonce": nonce, "ts": fmt_ts_iso(ts_dt)},
-            extra_headers={"X-Session-Sig": self._sign_hex(canon)},
-        )
-
-    def get_referral(self) -> dict[str, Any]:
-        nonce = self._next_nonce("cancel")
-        ts_dt = self._now_dt()
-        canon = build_cancel_canonical(self.session_id, "REFERRAL", nonce, ts_dt)
-        return self._raw_request(
-            "GET",
-            "/v1/me/referral",
-            query_params={"nonce": nonce, "ts": fmt_ts_iso(ts_dt)},
-            extra_headers={"X-Session-Sig": self._sign_hex(canon)},
-        )
-
-    def bind_referral(self, code: str) -> dict[str, Any]:
-        clean = extract_referral_code(code)
-        nonce = self._next_nonce("referralBind")
-        ts_dt = self._now_dt()
-        canon = build_referral_bind_canonical(self.session_id, clean, nonce, ts_dt)
-        return self._raw_request(
-            "POST",
-            "/v1/me/referral/bind",
-            json_body={"code": clean, "nonce": nonce, "ts": fmt_ts_iso(ts_dt)},
             extra_headers={"X-Session-Sig": self._sign_hex(canon)},
         )
 
@@ -676,7 +626,6 @@ class TitanXClient:
             "points_total": float(pts.get("total") or 0),
             "website_rank": pts.get("rank"),
             "daily_pnl": round(today_pnl, 4),
-            "needs_onboard": False,
         }
 
 
@@ -685,9 +634,8 @@ def ensure_wallet_session(
     private_key: str,
     expected_address: str,
     cached_bundle: dict[str, Any] | None = None,
-    referral_code: str = "",
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Authenticate (reusing cached session if valid), bind referral if needed, and verify party."""
+    """Authenticate via EVM private key (reusing cached session when active)."""
     fresh_login = False
     bundle = cached_bundle
     if bundle:
@@ -706,41 +654,9 @@ def ensure_wallet_session(
         fresh_login = True
 
     if not bundle.get("party"):
-        return bundle, {
-            "fresh_login": fresh_login,
-            "needs_onboard": True,
-            "referrer_bound": False,
-            "code_used": "",
-            "own_referral_code": "",
-        }
+        raise ValueError("Wallet has no active TitanX account party yet.")
 
-    ref_info = client.get_referral()
-    ref_state = ref_info.get("referrer") or {}
-    bound = bool(ref_state.get("bound", False))
-    code_used = str(ref_state.get("codeUsed") or "")
-    own_code = str(ref_info.get("code") or "")
-    newly_bound = False
-
-    if not bound and referral_code:
-        target_code = extract_referral_code(referral_code)
-        if target_code and target_code != own_code.lower():
-            if client.check_referral_code(target_code):
-                bind_res = client.bind_referral(target_code)
-                bound = True
-                code_used = str(bind_res.get("codeUsed") or target_code)
-                newly_bound = True
-
-    bundle["referrer_bound"] = bound
-    bundle["code_used"] = code_used
-    bundle["own_referral_code"] = own_code
-    return bundle, {
-        "fresh_login": fresh_login,
-        "needs_onboard": False,
-        "referrer_bound": bound,
-        "code_used": code_used,
-        "own_referral_code": own_code,
-        "newly_bound": newly_bound,
-    }
+    return bundle, {"fresh_login": fresh_login}
 
 
 def _buffered_ioc_price(
