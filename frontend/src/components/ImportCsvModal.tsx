@@ -20,22 +20,60 @@ interface ImportCsvModalProps {
   onImported: () => Promise<void>;
 }
 
-const WIN_POWERSHELL_CMD = `$localState = "$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Local State"
-$json = Get-Content -Raw $localState | ConvertFrom-Json
+const WIN_CHROME_CMD = `$dl = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
+if (-not $dl) { $dl = Join-Path $env:USERPROFILE "Downloads" }
+$json = Get-Content -Raw "$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Local State" | ConvertFrom-Json
 $rows = $json.profile.info_cache.PSObject.Properties | ForEach-Object {
-    [PSCustomObject]@{
-        Profile   = $_.Value.name
-        Directory = $_.Name
-        Email     = $_.Value.user_name
-    }
-}
-$desktop = [Environment]::GetFolderPath("Desktop")
-$outDir = if ($desktop -and (Test-Path $desktop)) { $desktop } else { (Get-Location).Path }
-$outFile = Join-Path $outDir "Chrome-Profiles.csv"
-$rows | Export-Csv $outFile -NoTypeInformation -Encoding UTF8
-Write-Host "Saved $($rows.Count) profiles to $outFile"`;
+    [PSCustomObject]@{ Profile = $_.Value.name; Directory = $_.Name; Email = $_.Value.user_name }
+} | Sort-Object Profile
+$out = Join-Path $dl "Chrome-Profiles.csv"
+$rows | Export-Csv $out -NoTypeInformation -Encoding UTF8
+Write-Host "Saved $($rows.Count) profiles -> $out"`;
 
-const MAC_CMD = `python3 -c 'import csv,json,os; d=json.load(open(os.path.expanduser("~/Library/Application Support/Google/Chrome/Local State")))["profile"]["info_cache"]; w=csv.writer(open(os.path.expanduser("~/Desktop/Chrome-Profiles.csv"),"w",newline="")); w.writerow(["Profile","Directory","Email"]); [w.writerow([v.get("name",""),k,v.get("user_name","")]) for k,v in d.items()]'`;
+const WIN_WALLET_CAPTURE_CMD = `$dl = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
+if (-not $dl) { $dl = Join-Path $env:USERPROFILE "Downloads" }
+$chrome = @("$env:ProgramFiles\\Google\\Chrome\\Application\\chrome.exe", "\${env:ProgramFiles(x86)}\\Google\\Chrome\\Application\\chrome.exe", "$env:LOCALAPPDATA\\Google\\Chrome\\Application\\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+$csvPath = Join-Path $dl "Chrome-Profiles.csv"
+$profiles = if (Test-Path $csvPath) { Import-Csv $csvPath } else {
+    $j = Get-Content -Raw "$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Local State" | ConvertFrom-Json
+    $j.profile.info_cache.PSObject.Properties | ForEach-Object { [PSCustomObject]@{ Profile = $_.Value.name; Directory = $_.Name } } | Sort-Object Profile
+}
+$mmOut = Join-Path $dl "MetaMask-Addresses.csv"
+$pkOut = Join-Path $dl "Private-Keys.csv"
+$mmRows = @(); $pkRows = @(); $i = 0
+foreach ($p in $profiles) {
+    $i++
+    Write-Host "\`n[$i/$($profiles.Count)] Opening $($p.Profile) ($($p.Directory))..." -ForegroundColor Cyan
+    if ($chrome) { Start-Process $chrome "--profile-directory=\`"$($p.Directory)\`"" }
+    $addr = (Read-Host "MetaMask Address (Enter to skip)").Trim()
+    if (-not $addr) { continue }
+    $sec = Read-Host "Private Key (hidden, Enter to skip)" -AsSecureString
+    $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
+    try { $pk = [Runtime.InteropServices.Marshal]::PtrToStringAuto($ptr).Trim() } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+    if (-not $pk) { continue }
+    $mmRows += [PSCustomObject]@{ Profile = $p.Profile; Address = $addr }
+    $pkRows += [PSCustomObject]@{ Profile = $p.Profile; PrivateKey = $pk }
+    $mmRows | Export-Csv $mmOut -NoTypeInformation -Encoding UTF8
+    $pkRows | Export-Csv $pkOut -NoTypeInformation -Encoding UTF8
+}
+Write-Host "\`nSaved -> $mmOut & $pkOut" -ForegroundColor Green`;
+
+const WIN_SOCIAL_CAPTURE_CMD = `$dl = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
+if (-not $dl) { $dl = Join-Path $env:USERPROFILE "Downloads" }
+$profiles = Import-Csv (Join-Path $dl "Chrome-Profiles.csv")
+$discRows = @(); $xRows = @()
+foreach ($p in $profiles) {
+    Write-Host "\`n$($p.Profile) ($($p.Directory))" -ForegroundColor Cyan
+    $d = (Read-Host "Discord username (Enter to skip)").Trim()
+    $x = (Read-Host "X username (Enter to skip)").Trim()
+    if ($d) { $discRows += [PSCustomObject]@{ Profile = $p.Profile; Username = $d } }
+    if ($x) { $xRows += [PSCustomObject]@{ Profile = $p.Profile; Username = $x } }
+}
+if ($discRows.Count) { $discRows | Export-Csv (Join-Path $dl "Discord-Accounts.csv") -NoTypeInformation -Encoding UTF8 }
+if ($xRows.Count) { $xRows | Export-Csv (Join-Path $dl "X-Accounts.csv") -NoTypeInformation -Encoding UTF8 }
+Write-Host "Saved optional social CSVs to $dl" -ForegroundColor Green`;
+
+const MAC_CMD = `python3 -c 'import csv,json,os; d=json.load(open(os.path.expanduser("~/Library/Application Support/Google/Chrome/Local State")))["profile"]["info_cache"]; w=csv.writer(open(os.path.expanduser("~/Downloads/Chrome-Profiles.csv"),"w",newline="")); w.writerow(["Profile","Directory","Email"]); [w.writerow([v.get("name",""),k,v.get("user_name","")]) for k,v in d.items()]'`;
 
 const WIN_DPAPI_CMD = `cd E:\\4dlabs-bot; python export_for_cloud_hub.py`;
 
@@ -48,7 +86,6 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
   const [metamaskFile, setMetamaskFile] = useState<File | null>(null);
   const [discordFile, setDiscordFile] = useState<File | null>(null);
   const [twitterFile, setTwitterFile] = useState<File | null>(null);
-  const [autoDeriveCsv, setAutoDeriveCsv] = useState(false);
   const [csvResult, setCsvResult] = useState<{
     created: number;
     updated: number;
@@ -75,8 +112,8 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
 
   async function handleCsvSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!chromeFile && !privateKeysFile) {
-      setError("Upload Chrome-Profiles.csv / Master-Accounts.csv and/or Private-Keys.csv.");
+    if (!chromeFile || !metamaskFile || !privateKeysFile) {
+      setError("Upload Chrome Profiles, MetaMask Address, and Private Key CSVs.");
       return;
     }
     setLoading(true);
@@ -89,7 +126,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
         metamaskCsv: metamaskFile,
         discordCsv: discordFile,
         twitterCsv: twitterFile,
-        autoDeriveAddress: autoDeriveCsv,
+        autoDeriveAddress: false,
       });
       setCsvResult(res);
       setChromeFile(null);
@@ -218,63 +255,43 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
         </div>
 
         {tab === "csv" && (
-          <form onSubmit={handleCsvSubmit} className="space-y-2.5">
-            <FileInput
-              label="Chrome-Profiles.csv or Master-Accounts.csv"
-              hint="Columns: Profile, Directory, Email (or Master-Accounts columns)"
-              file={chromeFile}
-              onChange={setChromeFile}
-            />
-            <FileInput
-              label="Private-Keys.csv"
-              hint="Columns: Profile, PrivateKey (or Address, PrivateKey / EncryptedPrivateKey)"
-              file={privateKeysFile}
-              onChange={setPrivateKeysFile}
-            />
-            <FileInput
-              label="MetaMask-Addresses.csv"
-              hint="Optional if already inside Master-Accounts.csv"
-              file={metamaskFile}
-              onChange={setMetamaskFile}
-            />
-            <FileInput
-              label="Discord-Accounts.csv"
-              hint="Optional: Profile, Username"
-              file={discordFile}
-              onChange={setDiscordFile}
-            />
-            <FileInput
-              label="X-Accounts.csv (Twitter)"
-              hint="Optional: Profile, Username"
-              file={twitterFile}
-              onChange={setTwitterFile}
-            />
-
-            <div className="flex flex-wrap items-center gap-4 pt-1 font-[family-name:var(--font-mono)] text-[10px]">
-              <span className="inline-flex items-center gap-1.5 text-emerald-400">
-                <span className="h-2 w-2 rounded-full bg-emerald-400" /> GREEN = UPLOADED
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-zinc-500">
-                <span className="h-2 w-2 rounded-full bg-zinc-600" /> GRAY = NOT UPLOADED
-              </span>
+          <form onSubmit={handleCsvSubmit} className="space-y-3">
+            <div className="space-y-2">
+              <FileInput
+                label="Chrome Profiles"
+                required
+                file={chromeFile}
+                onChange={setChromeFile}
+              />
+              <FileInput
+                label="MetaMask Address"
+                required
+                file={metamaskFile}
+                onChange={setMetamaskFile}
+              />
+              <FileInput
+                label="Private Key"
+                required
+                file={privateKeysFile}
+                onChange={setPrivateKeysFile}
+              />
             </div>
 
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl bg-zinc-950/90 px-3.5 py-2.5 text-xs text-zinc-300">
-              <input
-                type="checkbox"
-                checked={autoDeriveCsv}
-                onChange={(e) => setAutoDeriveCsv(e.target.checked)}
-                className="mt-0.5 h-3.5 w-3.5 rounded border-zinc-700 bg-black accent-white"
+            <div className="space-y-2 pt-1">
+              <div className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
+                Optional
+              </div>
+              <FileInput
+                label="Discord"
+                file={discordFile}
+                onChange={setDiscordFile}
               />
-              <span>
-                <span className="font-medium text-white">
-                  Auto-fill MetaMask public address (0x...) from private key
-                </span>
-                <span className="mt-0.5 block text-[11px] text-zinc-500">
-                  For remaining profiles without a public address yet, derive it from their private key.
-                </span>
-              </span>
-            </label>
+              <FileInput
+                label="X (Twitter)"
+                file={twitterFile}
+                onChange={setTwitterFile}
+              />
+            </div>
 
             {csvResult && (
               <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-200">
@@ -329,7 +346,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
               </button>
               <button
                 type="submit"
-                disabled={loading || (!chromeFile && !privateKeysFile)}
+                disabled={loading || !chromeFile || !metamaskFile || !privateKeysFile}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:opacity-35"
               >
                 <Upload className="h-3.5 w-3.5" />
@@ -467,69 +484,45 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
         )}
 
         {tab === "command" && (
-          <div className="space-y-4">
+          <div className="space-y-3">
             <p className="text-xs leading-relaxed text-zinc-400">
-              Don&apos;t have <code className="text-white">Chrome-Profiles.csv</code> yet? Run one of
-              these commands on your computer to export your Chrome profiles, folders, and signed-in
-              emails to your Desktop:
+              All commands save CSVs straight to your <code className="text-white">Downloads</code>{" "}
+              folder ready to upload.
             </p>
 
-            <div className="rounded-xl border border-zinc-800/60 bg-zinc-950 p-3.5">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="font-[family-name:var(--font-mono)] text-[11px] font-semibold text-white">
-                  WINDOWS POWERSHELL
-                </span>
-                <button
-                  type="button"
-                  onClick={() => copyCommand("win", WIN_POWERSHELL_CMD)}
-                  className="inline-flex items-center gap-1 rounded border border-zinc-800/60 px-2 py-1 font-[family-name:var(--font-mono)] text-[10px] text-zinc-300 hover:bg-zinc-900/60 hover:text-white"
-                >
-                  <Copy className="h-3 w-3" />
-                  {copiedCmd === "win" ? "Copied!" : "Copy"}
-                </button>
-              </div>
-              <pre className="overflow-x-auto font-[family-name:var(--font-mono)] text-[11px] leading-relaxed text-zinc-300">
-                {WIN_POWERSHELL_CMD}
-              </pre>
-            </div>
+            <CommandCard
+              id="win-chrome"
+              title="1. CHROME PROFILES → Chrome-Profiles.csv (WINDOWS)"
+              command={WIN_CHROME_CMD}
+              copiedId={copiedCmd}
+              onCopy={copyCommand}
+            />
 
-            <div className="rounded-xl border border-zinc-800/60 bg-zinc-950 p-3.5">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="font-[family-name:var(--font-mono)] text-[11px] font-semibold text-white">
-                  MACOS TERMINAL
-                </span>
-                <button
-                  type="button"
-                  onClick={() => copyCommand("mac", MAC_CMD)}
-                  className="inline-flex items-center gap-1 rounded border border-zinc-800/60 px-2 py-1 font-[family-name:var(--font-mono)] text-[10px] text-zinc-300 hover:bg-zinc-900/60 hover:text-white"
-                >
-                  <Copy className="h-3 w-3" />
-                  {copiedCmd === "mac" ? "Copied!" : "Copy"}
-                </button>
-              </div>
-              <pre className="overflow-x-auto whitespace-pre-wrap break-all font-[family-name:var(--font-mono)] text-[11px] leading-relaxed text-zinc-300">
-                {MAC_CMD}
-              </pre>
-            </div>
+            <CommandCard
+              id="win-wallet"
+              title="2. OPEN CHROME PROFILES & CAPTURE METAMASK + PRIVATE KEY"
+              subtitle="Opens each Chrome profile directly. Paste MetaMask Address & Private Key, press Enter to save both CSVs to Downloads and jump to the next profile."
+              command={WIN_WALLET_CAPTURE_CMD}
+              copiedId={copiedCmd}
+              onCopy={copyCommand}
+            />
 
-            <div className="rounded-xl border border-zinc-800/60 bg-zinc-950 p-3.5">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="font-[family-name:var(--font-mono)] text-[11px] font-semibold text-white">
-                  WINDOWS DPAPI VAULT → UPLOAD CSV
-                </span>
-                <button
-                  type="button"
-                  onClick={() => copyCommand("dpapi-tab", WIN_DPAPI_CMD)}
-                  className="inline-flex items-center gap-1 rounded border border-zinc-800/60 px-2 py-1 font-[family-name:var(--font-mono)] text-[10px] text-zinc-300 hover:bg-zinc-900/60 hover:text-white"
-                >
-                  <Copy className="h-3 w-3" />
-                  {copiedCmd === "dpapi-tab" ? "Copied!" : "Copy"}
-                </button>
-              </div>
-              <pre className="overflow-x-auto font-[family-name:var(--font-mono)] text-[11px] leading-relaxed text-zinc-300">
-                {WIN_DPAPI_CMD}
-              </pre>
-            </div>
+            <CommandCard
+              id="win-social"
+              title="3. OPTIONAL: DISCORD & X CSVs (DOWNLOADS)"
+              command={WIN_SOCIAL_CAPTURE_CMD}
+              copiedId={copiedCmd}
+              onCopy={copyCommand}
+            />
+
+            <CommandCard
+              id="mac-chrome"
+              title="MACOS: CHROME PROFILES → Downloads/Chrome-Profiles.csv"
+              command={MAC_CMD}
+              copiedId={copiedCmd}
+              onCopy={copyCommand}
+              wrap
+            />
           </div>
         )}
       </div>
@@ -537,42 +530,91 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
   );
 }
 
+function CommandCard({
+  id,
+  title,
+  subtitle,
+  command,
+  copiedId,
+  onCopy,
+  wrap = false,
+}: {
+  id: string;
+  title: string;
+  subtitle?: string;
+  command: string;
+  copiedId: string | null;
+  onCopy: (id: string, text: string) => void;
+  wrap?: boolean;
+}) {
+  return (
+    <div className="rounded-xl border border-zinc-800/60 bg-zinc-950 p-3.5">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <span className="font-[family-name:var(--font-mono)] text-[11px] font-semibold text-white">
+          {title}
+        </span>
+        <button
+          type="button"
+          onClick={() => onCopy(id, command)}
+          className="inline-flex shrink-0 items-center gap-1 rounded border border-zinc-800/60 px-2 py-1 font-[family-name:var(--font-mono)] text-[10px] text-zinc-300 hover:bg-zinc-900/60 hover:text-white"
+        >
+          <Copy className="h-3 w-3" />
+          {copiedId === id ? "Copied!" : "Copy"}
+        </button>
+      </div>
+      {subtitle && <p className="mb-2 text-[11px] leading-snug text-zinc-400">{subtitle}</p>}
+      <pre
+        className={`sassy-scroll max-h-40 overflow-auto rounded-lg bg-black/70 p-2.5 font-[family-name:var(--font-mono)] text-[11px] leading-relaxed text-zinc-300 ${
+          wrap ? "whitespace-pre-wrap break-all" : ""
+        }`}
+      >
+        {command}
+      </pre>
+    </div>
+  );
+}
+
 function FileInput({
   label,
-  hint,
+  required = false,
   file,
   onChange,
 }: {
   label: string;
-  hint: string;
+  required?: boolean;
   file: File | null;
   onChange: (f: File | null) => void;
 }) {
   const isUploaded = Boolean(file);
   const borderClass = isUploaded
     ? "border-emerald-500/60 bg-emerald-500/10"
-    : "border-zinc-800/60 bg-zinc-950 hover:border-zinc-800/60";
+    : "border-zinc-800/60 bg-zinc-950 hover:border-zinc-700";
 
   return (
     <label
-      className={`flex cursor-pointer items-center justify-between rounded-xl border border-dashed px-4 py-2.5 transition ${borderClass}`}
+      className={`flex cursor-pointer items-center justify-between rounded-xl border border-dashed px-4 py-3 transition ${borderClass}`}
     >
       <div className="min-w-0 pr-3">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-white">{label}</span>
+          <span className="text-xs font-medium text-white">
+            {label}
+            {required && <span className="ml-0.5 text-rose-400">*</span>}
+          </span>
           {isUploaded ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold text-emerald-300">
               <CheckCircle2 className="h-3 w-3" /> UPLOADED
             </span>
           ) : (
-            <span className="rounded-full bg-zinc-900/60 px-2 py-0.5 font-[family-name:var(--font-mono)] text-[10px] text-zinc-400">
-              NOT UPLOADED
+            <span className="rounded-full bg-zinc-900/60 px-2 py-0.5 font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
+              {required ? "REQUIRED" : "OPTIONAL"}
             </span>
           )}
         </div>
-        <div className="truncate font-[family-name:var(--font-mono)] text-[10px] text-zinc-400">
-          {file ? file.name : hint}
-        </div>
+        {file && (
+          <div className="mt-0.5 truncate font-[family-name:var(--font-mono)] text-[10px] text-emerald-300/80">
+            {file.name}
+          </div>
+        )}
       </div>
 
       <input
