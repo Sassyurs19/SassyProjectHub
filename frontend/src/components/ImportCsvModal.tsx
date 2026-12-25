@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import {
+  Check,
   CheckCircle2,
+  ChevronDown,
   Copy,
   FileSpreadsheet,
   Terminal,
@@ -107,6 +109,7 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
+  const [openCmd, setOpenCmd] = useState<string | null>(null);
 
   if (!open) return null;
 
@@ -484,41 +487,61 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
         )}
 
         {tab === "command" && (
-          <div className="space-y-3">
-            <p className="text-xs leading-relaxed text-zinc-400">
-              All commands save CSVs straight to your <code className="text-white">Downloads</code>{" "}
-              folder ready to upload.
+          <div className="space-y-2.5">
+            <p className="font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
+              Click any step to preview the script, or copy directly. All CSVs save to{" "}
+              <span className="text-white">Downloads</span>.
             </p>
 
             <CommandCard
               id="win-chrome"
-              title="1. CHROME PROFILES → Chrome-Profiles.csv (WINDOWS)"
+              step="01"
+              title="Chrome Profiles"
+              outputLabel="Chrome-Profiles.csv"
+              shellLabel="PowerShell · Downloads"
               command={WIN_CHROME_CMD}
+              open={openCmd === "win-chrome"}
+              onToggle={() => setOpenCmd(openCmd === "win-chrome" ? null : "win-chrome")}
               copiedId={copiedCmd}
               onCopy={copyCommand}
             />
 
             <CommandCard
               id="win-wallet"
-              title="2. OPEN CHROME PROFILES & CAPTURE METAMASK + PRIVATE KEY"
-              subtitle="Opens each Chrome profile directly. Paste MetaMask Address & Private Key, press Enter to save both CSVs to Downloads and jump to the next profile."
+              step="02"
+              title="Open Chrome & Capture Wallets"
+              outputLabel="MetaMask + PrivateKey CSVs"
+              shellLabel="PowerShell · Interactive"
+              subtitle="Opens each Chrome profile directly. Paste MetaMask Address & Private Key, press Enter to save & advance."
               command={WIN_WALLET_CAPTURE_CMD}
+              open={openCmd === "win-wallet"}
+              onToggle={() => setOpenCmd(openCmd === "win-wallet" ? null : "win-wallet")}
               copiedId={copiedCmd}
               onCopy={copyCommand}
             />
 
             <CommandCard
               id="win-social"
-              title="3. OPTIONAL: DISCORD & X CSVs (DOWNLOADS)"
+              step="03"
+              title="Discord & X (Optional)"
+              outputLabel="Discord + X CSVs"
+              shellLabel="PowerShell · Interactive"
               command={WIN_SOCIAL_CAPTURE_CMD}
+              open={openCmd === "win-social"}
+              onToggle={() => setOpenCmd(openCmd === "win-social" ? null : "win-social")}
               copiedId={copiedCmd}
               onCopy={copyCommand}
             />
 
             <CommandCard
               id="mac-chrome"
-              title="MACOS: CHROME PROFILES → Downloads/Chrome-Profiles.csv"
+              step="MAC"
+              title="Chrome Profiles (macOS)"
+              outputLabel="~/Downloads/Chrome-Profiles.csv"
+              shellLabel="Terminal · macOS"
               command={MAC_CMD}
+              open={openCmd === "mac-chrome"}
+              onToggle={() => setOpenCmd(openCmd === "mac-chrome" ? null : "mac-chrome")}
               copiedId={copiedCmd}
               onCopy={copyCommand}
               wrap
@@ -530,46 +553,157 @@ export function ImportCsvModal({ slug, open, onClose, onImported }: ImportCsvMod
   );
 }
 
+function highlightCodeToken(token: string) {
+  if (token.startsWith('"') || token.startsWith("'")) {
+    return <span className="text-emerald-300/90">{token}</span>;
+  }
+  if (token.startsWith("$")) {
+    return <span className="text-sky-300">{token}</span>;
+  }
+  if (/^(if|else|foreach|in|try|finally|continue|python3)$/i.test(token)) {
+    return <span className="text-indigo-300 font-medium">{token}</span>;
+  }
+  if (
+    /^(Get-Content|ConvertFrom-Json|ForEach-Object|Sort-Object|Export-Csv|Join-Path|Write-Host|Start-Process|Read-Host|Import-Csv|Test-Path|Where-Object|Select-Object|New-Object|PSCustomObject)$/i.test(
+      token
+    )
+  ) {
+    return <span className="text-amber-200/90">{token}</span>;
+  }
+  return <span className="text-zinc-300">{token}</span>;
+}
+
 function CommandCard({
   id,
+  step,
   title,
+  outputLabel,
+  shellLabel,
   subtitle,
   command,
+  open,
+  onToggle,
   copiedId,
   onCopy,
   wrap = false,
 }: {
   id: string;
+  step: string;
   title: string;
+  outputLabel: string;
+  shellLabel: string;
   subtitle?: string;
   command: string;
+  open: boolean;
+  onToggle: () => void;
   copiedId: string | null;
   onCopy: (id: string, text: string) => void;
   wrap?: boolean;
 }) {
+  const isCopied = copiedId === id;
+  const lines = command.split("\n");
+
   return (
-    <div className="rounded-xl border border-zinc-800/60 bg-zinc-950 p-3.5">
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <span className="font-[family-name:var(--font-mono)] text-[11px] font-semibold text-white">
-          {title}
-        </span>
-        <button
-          type="button"
-          onClick={() => onCopy(id, command)}
-          className="inline-flex shrink-0 items-center gap-1 rounded border border-zinc-800/60 px-2 py-1 font-[family-name:var(--font-mono)] text-[10px] text-zinc-300 hover:bg-zinc-900/60 hover:text-white"
-        >
-          <Copy className="h-3 w-3" />
-          {copiedId === id ? "Copied!" : "Copy"}
-        </button>
-      </div>
-      {subtitle && <p className="mb-2 text-[11px] leading-snug text-zinc-400">{subtitle}</p>}
-      <pre
-        className={`sassy-scroll max-h-40 overflow-auto rounded-lg bg-black/70 p-2.5 font-[family-name:var(--font-mono)] text-[11px] leading-relaxed text-zinc-300 ${
-          wrap ? "whitespace-pre-wrap break-all" : ""
-        }`}
+    <div
+      className={`overflow-hidden rounded-xl border transition ${
+        open
+          ? "border-zinc-700/80 bg-[#08080a] shadow-[0_8px_30px_rgba(0,0,0,0.5)]"
+          : "border-zinc-800/70 bg-zinc-950/90 hover:border-zinc-700/80"
+      }`}
+    >
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={onToggle}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onToggle();
+          }
+        }}
+        aria-expanded={open}
+        className="flex cursor-pointer items-center justify-between gap-2.5 px-3.5 py-3"
       >
-        {command}
-      </pre>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="inline-flex h-6 shrink-0 items-center justify-center rounded-md border border-zinc-800 bg-black px-2 font-[family-name:var(--font-mono)] text-[10px] font-semibold text-zinc-300">
+            {step}
+          </span>
+          <div className="min-w-0">
+            <div className="truncate text-xs font-semibold text-white">{title}</div>
+            <div className="truncate font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
+              {outputLabel} · {open ? "Click to hide" : "Click to view"}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onCopy(id, command);
+            }}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-[family-name:var(--font-mono)] text-[10px] font-medium transition ${
+              isCopied
+                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                : "border-zinc-800 bg-black text-zinc-300 hover:border-zinc-700 hover:text-white"
+            }`}
+          >
+            {isCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+            {isCopied ? "Copied" : "Copy"}
+          </button>
+          <ChevronDown
+            className={`h-4 w-4 text-zinc-400 transition-transform duration-200 ${
+              open ? "rotate-180 text-white" : ""
+            }`}
+          />
+        </div>
+      </div>
+
+      {open && (
+        <div className="border-t border-zinc-800/70 bg-black/90">
+          {subtitle && (
+            <p className="border-b border-zinc-800/60 bg-zinc-950/60 px-3.5 py-2 text-[11px] leading-snug text-zinc-400">
+              {subtitle}
+            </p>
+          )}
+          <div className="flex items-center justify-between border-b border-zinc-900 px-3.5 py-1.5">
+            <div className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-zinc-700" />
+              <span className="h-2 w-2 rounded-full bg-zinc-700" />
+              <span className="h-2 w-2 rounded-full bg-zinc-700" />
+              <span className="ml-1.5 font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
+                {shellLabel}
+              </span>
+            </div>
+            <span className="font-[family-name:var(--font-mono)] text-[10px] text-zinc-600">
+              {lines.length} {lines.length === 1 ? "line" : "lines"}
+            </span>
+          </div>
+
+          <pre
+            className={`sassy-scroll max-h-56 overflow-auto px-3.5 py-3 font-[family-name:var(--font-mono)] text-[11px] leading-5 ${
+              wrap ? "whitespace-pre-wrap break-all" : ""
+            }`}
+          >
+            {lines.map((line, i) => {
+              const parts = line.split(/("(?:[^"`]|`.)*"|'(?:[^']*)'|\$[A-Za-z0-9_:{}]+|\b[A-Za-z]+-[A-Za-z]+\b|\b(?:if|else|foreach|in|try|finally|continue|python3|PSCustomObject)\b)/g);
+              return (
+                <div key={i} className="flex gap-3">
+                  <span className="w-5 shrink-0 select-none text-right text-[10px] text-zinc-700">
+                    {i + 1}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    {parts.map((part, j) => (
+                      <span key={j}>{highlightCodeToken(part)}</span>
+                    ))}
+                  </span>
+                </div>
+              );
+            })}
+          </pre>
+        </div>
+      )}
     </div>
   );
 }
