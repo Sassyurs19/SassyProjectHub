@@ -23,6 +23,7 @@ export default function LandingPage() {
   const [signingIn, setSigningIn] = useState(false);
   const [deniedEmail, setDeniedEmail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [previewTab, setPreviewTab] = useState<"4dlabs" | "titanx">("4dlabs");
 
   useEffect(() => {
     if (!isFirebaseConfigured) {
@@ -229,7 +230,7 @@ export default function LandingPage() {
                 </div>
                 <span className="inline-flex items-center gap-1.5 font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
                   <Terminal className="h-3.5 w-3.5 text-white" />
-                  project-hub / projects / 4dlabs / buzz-fixture
+                  project-hub / projects / {previewTab === "4dlabs" ? "4dlabs / buzz-fixture" : "titanx / perp-engine"}
                 </span>
               </div>
               <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold text-emerald-300">
@@ -238,24 +239,65 @@ export default function LandingPage() {
             </div>
 
             <div className="grid gap-6 p-6 md:grid-cols-12">
-              <div className="flex flex-col justify-between space-y-4 md:col-span-5">
-                <div className="flex items-center gap-3.5 rounded-xl border border-zinc-800/60 bg-black p-3.5">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-zinc-800/60 bg-zinc-950 p-2">
-                    <img
-                      src="/4dlabs-logo.png"
-                      alt="4DLabs"
-                      className="h-full w-full object-contain"
-                    />
-                  </div>
-                  <div>
-                    <div className="text-sm font-semibold text-white">4DLabs · Prelude</div>
-                    <div className="font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
-                      BSC Mainnet · Region ASN
+              <div className="flex flex-col justify-between space-y-3 md:col-span-5">
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewTab("4dlabs")}
+                    className={`flex w-full items-center gap-3 rounded-xl border bg-black p-3 text-left transition ${
+                      previewTab === "4dlabs"
+                        ? "border-white/40 ring-1 ring-white/15"
+                        : "border-zinc-800/60 opacity-80 hover:opacity-100"
+                    }`}
+                  >
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800/60 bg-zinc-950 p-1.5">
+                      <img
+                        src="/4dlabs-logo.png"
+                        alt="4DLabs"
+                        className="h-full w-full object-contain"
+                      />
                     </div>
-                    <div className="mt-1 font-[family-name:var(--font-mono)] text-[10px] text-emerald-400">
-                      ● Duplicate Guard Active
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-sm font-semibold text-white">4DLabs · Prelude</div>
+                        <span className="font-[family-name:var(--font-mono)] text-[9px] text-emerald-400">
+                          ● ACTIVE
+                        </span>
+                      </div>
+                      <div className="font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
+                        BSC Mainnet · Region ASN
+                      </div>
                     </div>
-                  </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPreviewTab("titanx")}
+                    className={`flex w-full items-center gap-3 rounded-xl border bg-black p-3 text-left transition ${
+                      previewTab === "titanx"
+                        ? "border-white/40 ring-1 ring-white/15"
+                        : "border-zinc-800/60 opacity-80 hover:opacity-100"
+                    }`}
+                  >
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800/60 bg-zinc-950 p-1.5">
+                      <img
+                        src="/titanx-logo.svg"
+                        alt="Titan X Testnet"
+                        className="h-full w-full object-contain"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-sm font-semibold text-white">Titan X · Testnet</div>
+                        <span className="rounded-full border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-[9px] text-amber-300">
+                          MAINTENANCE
+                        </span>
+                      </div>
+                      <div className="font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
+                        Canton Devnet · Perp Engine
+                      </div>
+                    </div>
+                  </button>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5 font-[family-name:var(--font-mono)] text-[11px]">
@@ -270,22 +312,73 @@ export default function LandingPage() {
                 </div>
               </div>
 
-              <div className="overflow-x-auto rounded-xl border border-zinc-800/60 bg-black p-3.5 font-[family-name:var(--font-mono)] text-[10px] leading-relaxed sm:p-4 sm:text-[11px] md:col-span-7">
-                <div className="mb-2 text-zinc-500">$ buzz --project 4dlabs --region ASN</div>
-                <div className="text-zinc-300">
-                  [01/10] Backup 01 (Profile 23) → <span className="text-emerald-400">SUCCESS</span> · +5 pts · 0xbf86...Ce5D
+              <div className="flex flex-col justify-between overflow-x-auto rounded-xl border border-zinc-800/60 bg-black p-3.5 font-[family-name:var(--font-mono)] text-[10px] leading-relaxed sm:p-4 sm:text-[11px] md:col-span-7">
+                <div>
+                  <div className="mb-3 flex items-center justify-between gap-2 border-b border-zinc-800/60 pb-2">
+                    <span className="text-zinc-500">
+                      {previewTab === "4dlabs"
+                        ? "$ buzz --project 4dlabs --region ASN"
+                        : "$ titanx --network canton-devnet --markets BTC,ETH,SOL,CC"}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewTab("4dlabs")}
+                        className={`rounded px-2 py-0.5 text-[10px] transition ${
+                          previewTab === "4dlabs" ? "bg-white text-black font-semibold" : "text-zinc-400 hover:text-white"
+                        }`}
+                      >
+                        4DLabs
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewTab("titanx")}
+                        className={`rounded px-2 py-0.5 text-[10px] transition ${
+                          previewTab === "titanx" ? "bg-white text-black font-semibold" : "text-zinc-400 hover:text-white"
+                        }`}
+                      >
+                        TitanX
+                      </button>
+                    </div>
+                  </div>
+
+                  {previewTab === "4dlabs" ? (
+                    <div className="space-y-1">
+                      <div className="text-zinc-300">
+                        [01/20] Backup 01 (Profile 23) → <span className="text-emerald-400">SUCCESS</span> · +5 pts · 0xbf86...Ce5D
+                      </div>
+                      <div className="text-zinc-300">
+                        [02/20] Backup 02 (Profile 27) → <span className="text-emerald-400">SUCCESS</span> · +5 pts · 0xbe1b...D538
+                      </div>
+                      <div className="text-zinc-500">
+                        [05/20] Backup 05 (Profile 33) → <span className="text-zinc-400">SKIPPED</span> (already checked in today)
+                      </div>
+                      <div className="text-zinc-300">
+                        [20/20] Backup 20 (Profile 41) → <span className="text-emerald-400">SUCCESS</span> · +5 pts · 0xC717...0f01
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      <div className="text-amber-300">
+                        [NOTICE] Titan X Testnet is currently under Service Maintenance
+                      </div>
+                      <div className="text-zinc-300">
+                        [01/10] Backup 01 · Canton Session → <span className="text-emerald-400">READY</span> · 240.50 USDCX
+                      </div>
+                      <div className="text-zinc-300">
+                        [02/10] Backup 02 · BTC-USDCX → <span className="text-indigo-300">INDEXED</span> · $1,240 vol · +18 pts
+                      </div>
+                      <div className="text-zinc-400">
+                        [SYNC] Isolated leaderboard &amp; 14-day volume metrics preserved
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <div className="text-zinc-300">
-                  [02/10] Backup 02 (Profile 27) → <span className="text-emerald-400">SUCCESS</span> · +5 pts · 0xbe1b...D538
-                </div>
-                <div className="text-zinc-500">
-                  [05/10] Backup 05 (Profile 33) → <span className="text-zinc-400">SKIPPED</span> (already checked in today)
-                </div>
-                <div className="text-zinc-300">
-                  [10/10] Backup 10 (Profile 41) → <span className="text-emerald-400">SUCCESS</span> · +5 pts · 0xC717...0f01
-                </div>
-                <div className="mt-3 border-t border-zinc-800/60 pt-2.5 text-white">
-                  ✓ Completed in 4.2s · Total Score Updated · Zero Duplicate Gas Spent
+
+                <div className="mt-4 border-t border-zinc-800/60 pt-2.5 text-white">
+                  {previewTab === "4dlabs"
+                    ? "✓ Completed Batch · Privy Token Cached · Zero Duplicate Gas Spent"
+                    : "✓ Isolated Engine · Maintenance Guard Active · Multi-Project Workspace Ready"}
                 </div>
               </div>
             </div>

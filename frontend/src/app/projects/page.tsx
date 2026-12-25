@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
-import { ArrowRight, Plus, X, Zap } from "lucide-react";
+import { ArrowRight, Plus, Wrench, X, Zap } from "lucide-react";
 
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { Navbar } from "@/components/Navbar";
@@ -186,8 +186,9 @@ export default function ProjectsHubPage() {
                     </div>
 
                     {isTitanX ? (
-                      <span className="font-[family-name:var(--font-mono)] text-[11px] text-zinc-300">
-                        ${Number(proj.daily_volume || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} today
+                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                        <Wrench className="h-3 w-3" />
+                        Service Maintenance
                       </span>
                     ) : (
                       proj.total_accounts > 0 &&
@@ -196,6 +197,13 @@ export default function ProjectsHubPage() {
                       )
                     )}
                   </div>
+
+                  {isTitanX && (
+                    <div className="mb-3 flex items-center justify-between rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-3 py-1.5 font-[family-name:var(--font-mono)] text-[10px] text-amber-200/90">
+                      <span>Under scheduled maintenance</span>
+                      <span>${Number(proj.daily_volume || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} today</span>
+                    </div>
+                  )}
 
                   <p className="mb-4 text-xs leading-relaxed text-zinc-400">
                     {proj.description || "Daily check-in & score tracker."}
