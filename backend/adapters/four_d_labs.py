@@ -1,6 +1,7 @@
 """4DLabs BSC Mainnet & dapp.4dlabs.space daily check-in adapter."""
 
 from datetime import datetime, timezone
+import threading
 import time
 from typing import Any
 
@@ -36,19 +37,50 @@ PRIVY_SIWE_INIT_URL = "https://auth.privy.io/api/v1/siwe/init"
 PRIVY_SIWE_AUTH_URL = "https://auth.privy.io/api/v1/siwe/authenticate"
 FOURDLABS_BASE_URL = "https://dapp.4dlabs.space"
 PUBLICNODE_BSC_RPC = "https://bsc-rpc.publicnode.com"
+_PRIVY_TOKEN_TTL_SECONDS = 45 * 60
+_PRIVY_CACHE_LOCK = threading.Lock()
+_PRIVY_TOKEN_CACHE: dict[str, tuple[str, float]] = {}
+_W3_CACHE_LOCK = threading.Lock()
+_CACHED_W3: Web3 | None = None
 
 
-def _connect_bsc() -> Web3:
-    last_error = "No BSC RPC endpoints reachable."
-    for rpc_url in [*get_settings().bsc_rpc_urls, PUBLICNODE_BSC_RPC]:
-        try:
-            w3 = Web3(Web3.HTTPProvider(rpc_url, request_kwargs={"timeout": 30}))
-            w3.middleware_onion.inject(ExtraDataToPOAMiddleware, layer=0)
-            if w3.is_connected() and w3.eth.chain_id == CHAIN_ID:
-                return w3
-        except Exception as exc:
-            last_error = str(exc)
-    raise ConnectionError(f"Unable to connect to BSC Mainnet RPC: {last_error}")
+class PrivyRateLimitError(RuntimeError):
+    """Raised when Privy SIWE auth hits HTTP 429 rate limiting."""
+
+    def __init__(self, message: str, retry_after: int = 60) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+def _parse_retry_after(resp: httpx.Response, default: int = 60) -> int:
+    raw = (resp.headers.get("retry-after") or "").strip()
+    try:
+        return max(1, min(120, int(raw)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _connect_bsc(force_refresh: bool = False) -> Web3:
+    global _CACHED_W3
+    with _W3_CACHE_LOCK:
+        if not force_refresh and _CACHED_W3 is not None:
+            try:
+                if _CACHED_W3.is_connected():
+                    return _CACHED_W3
+            except Exception:
+                _CACHED_W3 = None
+
+        last_error = "No BSC RPC endpoints reachable."
+        for rpc_url in [*get_settings().bsc_rpc_urls, PUBLICNODE_BSC_RPC]:
+            try:
+                w3 = Web3(Web3.HTTPProvider(rpc_url, request_kwargs={"timeout": 30}))
+                w3.middleware_onion.inject(ExtraDataToPOAMiddleware, layer=0)
+                if w3.is_connected() and w3.eth.chain_id == CHAIN_ID:
+                    _CACHED_W3 = w3
+                    return w3
+            except Exception as exc:
+                last_error = str(exc)
+        raise ConnectionError(f"Unable to connect to BSC Mainnet RPC: {last_error}")
 
 
 def _is_non_retryable(exc: Exception) -> bool:
@@ -67,8 +99,25 @@ def _is_non_retryable(exc: Exception) -> bool:
     )
 
 
-def _privy_login_for_4dlabs(private_key: str, address: str) -> str:
-    """Sign Privy EIP-4361 SIWE message with private key and return Privy token."""
+def _get_cached_privy_token(address: str) -> str | None:
+    key = address.lower()
+    now = time.monotonic()
+    with _PRIVY_CACHE_LOCK:
+        entry = _PRIVY_TOKEN_CACHE.get(key)
+        if entry and entry[1] > now:
+            return entry[0]
+        if entry:
+            _PRIVY_TOKEN_CACHE.pop(key, None)
+    return None
+
+
+def _privy_login_for_4dlabs(private_key: str, address: str, force_refresh: bool = False) -> str:
+    """Sign Privy EIP-4361 SIWE message with private key and return cached or fresh Privy token."""
+    if not force_refresh:
+        cached = _get_cached_privy_token(address)
+        if cached:
+            return cached
+
     privy_headers = {
         "privy-app-id": PRIVY_APP_ID,
         "Origin": FOURDLABS_BASE_URL,
@@ -81,6 +130,12 @@ def _privy_login_for_4dlabs(private_key: str, address: str) -> str:
             headers=privy_headers,
             json={"address": address},
         )
+        if r_init.status_code == 429:
+            retry_after = _parse_retry_after(r_init)
+            raise PrivyRateLimitError(
+                f"Privy SIWE init rate limited (429); retry after {retry_after}s",
+                retry_after=retry_after,
+            )
         r_init.raise_for_status()
         nonce = r_init.json()["nonce"]
 
@@ -116,6 +171,12 @@ def _privy_login_for_4dlabs(private_key: str, address: str) -> str:
                 "mode": "login-or-sign-up",
             },
         )
+        if r_auth.status_code == 429:
+            retry_after = _parse_retry_after(r_auth)
+            raise PrivyRateLimitError(
+                f"Privy SIWE auth rate limited (429); retry after {retry_after}s",
+                retry_after=retry_after,
+            )
         r_auth.raise_for_status()
         token = r_auth.json().get("token") or r_auth.json().get("privy_access_token")
         if not token:
@@ -127,7 +188,27 @@ def _privy_login_for_4dlabs(private_key: str, address: str) -> str:
             json={"privy_user_token": token},
         )
         r_4d.raise_for_status()
+        with _PRIVY_CACHE_LOCK:
+            _PRIVY_TOKEN_CACHE[address.lower()] = (
+                token,
+                time.monotonic() + _PRIVY_TOKEN_TTL_SECONDS,
+            )
         return token
+
+
+def _ping_4dlabs_with_cached_token(address: str) -> None:
+    """Best-effort lightweight ping using only an already-cached Privy token (no SIWE login)."""
+    token = _get_cached_privy_token(address)
+    if not token:
+        return
+    try:
+        with httpx.Client(timeout=8) as client:
+            client.get(
+                f"{FOURDLABS_BASE_URL}/api/task/my-checkin-status",
+                headers={"Accept": "application/json", "Authorization": f"Bearer {token}"},
+            )
+    except Exception:
+        pass
 
 
 def verify_via_4dlabs_website(private_key: str, expected_address: str) -> dict[str, Any]:
@@ -150,6 +231,15 @@ def verify_via_4dlabs_website(private_key: str, expected_address: str) -> dict[s
             f"{FOURDLABS_BASE_URL}/api/task/my-checkin-status",
             headers=auth_headers,
         )
+        if r_status.status_code in (401, 403):
+            with _PRIVY_CACHE_LOCK:
+                _PRIVY_TOKEN_CACHE.pop(account.address.lower(), None)
+            token = _privy_login_for_4dlabs(private_key, account.address, force_refresh=True)
+            auth_headers["Authorization"] = f"Bearer {token}"
+            r_status = client.get(
+                f"{FOURDLABS_BASE_URL}/api/task/my-checkin-status",
+                headers=auth_headers,
+            )
         r_status.raise_for_status()
         status_json = r_status.json()
         if status_json.get("checked_in_today") not in (0, 1, "0", "1"):
@@ -240,18 +330,19 @@ def _find_utc_midnight_block(w3: Web3) -> tuple[int, int]:
 
 
 def find_today_onchain_checkins(addresses: list[str] | None = None) -> dict[str, str]:
-    """Scan BSC Mainnet CheckIn events since 00:00 UTC today -> {lowercase_addr: tx_hash}."""
+    """Scan recent BSC Mainnet CheckIn events since 00:00 UTC today -> {lowercase_addr: tx_hash}."""
     target_set = {
         a.strip().lower() for a in (addresses or []) if a and Web3.is_address(a.strip())
     }
-    w3 = Web3(Web3.HTTPProvider(PUBLICNODE_BSC_RPC, request_kwargs={"timeout": 20}))
-    w3.middleware_onion.inject(ExtraDataToPOAMiddleware, layer=0)
+    w3 = _connect_bsc()
 
     midnight_block, latest = _find_utc_midnight_block(w3)
+    # Publicnode serves non-archive eth_getLogs for ~20k-25k recent blocks; clamp to avoid wasted archive errors.
+    scan_start = max(midnight_block, latest - 27000)
     batch: list[dict[str, Any]] = []
     req_id = 1
-    for frm in range(midnight_block, latest + 1, 9500):
-        to = min(latest, frm + 9499)
+    for frm in range(scan_start, latest + 1, 9000):
+        to = min(latest, frm + 8999)
         batch.append(
             {
                 "jsonrpc": "2.0",
@@ -280,6 +371,8 @@ def find_today_onchain_checkins(addresses: list[str] | None = None) -> dict[str,
 
     found: dict[str, str] = {}
     for item in payload:
+        if item.get("error"):
+            continue
         for log in item.get("result") or []:
             topics = log.get("topics") or []
             if len(topics) < 2:
@@ -315,8 +408,12 @@ def verify_checked_in_today(
         "source": "",
     }
     website_err = ""
+    rate_limit_exc: PrivyRateLimitError | None = None
     try:
         website_res = verify_via_4dlabs_website(private_key, checksum_expected)
+    except PrivyRateLimitError as exc:
+        rate_limit_exc = exc
+        website_err = str(exc)
     except Exception as exc:
         website_err = str(exc)
 
@@ -331,6 +428,8 @@ def verify_checked_in_today(
             pass
 
     already_done = bool(website_res["checked_in_today"] or onchain_tx)
+    if not already_done and rate_limit_exc is not None:
+        raise rate_limit_exc
     if not already_done and not website_res["verified"]:
         raise ValueError("Could not verify check-in. Please retry verification.")
     source_parts = []
@@ -443,15 +542,8 @@ class FourDLabsAdapter:
                 fee_bnb = f"{(receipt.gasUsed * effective_price) / 1e18:.8f}"
 
                 if receipt.status == 1:
-                    # Best-effort post-check-in ping so 4DLabs dapp indexes the tx promptly.
-                    for _ in range(2):
-                        try:
-                            time.sleep(1.5)
-                            res = verify_via_4dlabs_website(private_key, account.address)
-                            if res.get("checked_in_today"):
-                                break
-                        except Exception:
-                            break
+                    # Lightweight ping only if a cached Privy token already exists (never trigger new SIWE logins).
+                    _ping_4dlabs_with_cached_token(account.address)
 
                     return BuzzOutcome(
                         status="Success",
@@ -476,6 +568,11 @@ class FourDLabsAdapter:
                 if _is_non_retryable(exc) or attempt == MAX_RETRIES:
                     break
                 time.sleep(RETRY_DELAY_SECONDS * attempt)
+                try:
+                    w3 = _connect_bsc(force_refresh=True)
+                    contract = w3.eth.contract(address=CONTRACT_ADDRESS, abi=ABI)
+                except Exception:
+                    pass
 
         return BuzzOutcome(
             status="Failed",

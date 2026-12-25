@@ -15,7 +15,7 @@ from web3 import Web3
 
 from adapters import get_adapter
 from adapters.base import BuzzOutcome
-from adapters.four_d_labs import find_today_onchain_checkins
+from adapters.four_d_labs import PrivyRateLimitError, find_today_onchain_checkins
 from adapters.gas_distributor import (
     build_shuffled_gas_plan,
     stream_shuffled_gas_transfers,
@@ -521,6 +521,26 @@ def _execute_verify_sequence(
 
         try:
             ver = adapter.verify_checked_in_today(pk, mm_addr, onchain_today=onchain_today)
+        except PrivyRateLimitError as exc:
+            wait_left = min(max(5, exc.retry_after + 2), 90)
+            while wait_left > 0:
+                step = min(5, wait_left)
+                time.sleep(step)
+                wait_left -= step
+                yield {"type": "keepalive"}
+            try:
+                ver = adapter.verify_checked_in_today(pk, mm_addr, onchain_today=onchain_today)
+            except Exception as retry_exc:
+                del pk
+                unready_count += 1
+                yield {
+                    "type": "result",
+                    "profile_id": pid,
+                    "profile_name": pname,
+                    "status": "Failed",
+                    "error": str(retry_exc),
+                }
+                continue
         except Exception as exc:
             del pk
             unready_count += 1
@@ -623,6 +643,7 @@ def _execute_buzz_sequence(
     success_count = 0
     skipped_count = 0
     failed_count = 0
+    website_rate_limited = False
 
     for idx, acct in enumerate(accounts, start=1):
         pid = acct["id"]
@@ -722,43 +743,65 @@ def _execute_buzz_sequence(
 
         # Live verification against 4DLabs website (MetaMask SIWE) + BSC today's logs before sending tx.
         if hasattr(adapter, "verify_checked_in_today"):
-            try:
-                ver = adapter.verify_checked_in_today(pk, mm_addr, onchain_today=onchain_today)
-                if ver.get("checked_in_today"):
-                    sync_verified_checkin(
-                        uid,
-                        slug,
-                        pid,
-                        checked_in_today=True,
-                        region=ver.get("last_location") or default_region,
-                        tx_hash=ver.get("onchain_tx_hash") or "",
-                        website_score=ver.get("website_score"),
-                        checkin_score=ver.get("checkin_score"),
-                        social_score=ver.get("social_score"),
-                        refer_score=ver.get("refer_score"),
-                        cumulative_rank=ver.get("cumulative_rank"),
-                        consecutive_days=ver.get("consecutive_days"),
-                        profile_name=pname,
-                        metamask_address=mm_addr,
-                    )
-                    del pk
-                    skipped_count += 1
-                    yield {
-                        "type": "result",
-                        "profile_id": pid,
-                        "profile_name": pname,
-                        "status": "Skipped",
-                        "reason": f"Verified on {ver.get('source', 'dapp.4dlabs.space')}: already checked in today",
-                    }
-                    continue
-            except Exception:
+            onchain_tx = (onchain_today or {}).get(mm_addr.lower(), "")
+            if onchain_tx:
+                sync_verified_checkin(
+                    uid,
+                    slug,
+                    pid,
+                    checked_in_today=True,
+                    region=default_region,
+                    tx_hash=onchain_tx,
+                    profile_name=pname,
+                    metamask_address=mm_addr,
+                )
                 del pk
                 skipped_count += 1
                 yield {
-                    "type": "result", "profile_id": pid, "profile_name": pname,
-                    "status": "Skipped", "reason": "Verification unavailable. Retry Verify with 4DLabs.",
+                    "type": "result",
+                    "profile_id": pid,
+                    "profile_name": pname,
+                    "status": "Skipped",
+                    "reason": "Verified on BSC Mainnet: already checked in today",
                 }
                 continue
+
+            if not website_rate_limited:
+                try:
+                    ver = adapter.verify_checked_in_today(pk, mm_addr, onchain_today=onchain_today)
+                    if ver.get("checked_in_today"):
+                        sync_verified_checkin(
+                            uid,
+                            slug,
+                            pid,
+                            checked_in_today=True,
+                            region=ver.get("last_location") or default_region,
+                            tx_hash=ver.get("onchain_tx_hash") or "",
+                            website_score=ver.get("website_score"),
+                            checkin_score=ver.get("checkin_score"),
+                            social_score=ver.get("social_score"),
+                            refer_score=ver.get("refer_score"),
+                            cumulative_rank=ver.get("cumulative_rank"),
+                            consecutive_days=ver.get("consecutive_days"),
+                            profile_name=pname,
+                            metamask_address=mm_addr,
+                        )
+                        del pk
+                        skipped_count += 1
+                        yield {
+                            "type": "result",
+                            "profile_id": pid,
+                            "profile_name": pname,
+                            "status": "Skipped",
+                            "reason": f"Verified on {ver.get('source', 'dapp.4dlabs.space')}: already checked in today",
+                        }
+                        continue
+                except PrivyRateLimitError:
+                    # Privy SIWE rate-limited (6 logins/min); fall through to on-chain Buzz instead of skipping remaining wallets.
+                    website_rate_limited = True
+                except Exception:
+                    # Transient website error; fall through to on-chain Buzz since Firestore + onchain_today already checked.
+                    pass
 
         outcome = adapter.perform_buzz(
             private_key=pk,
@@ -816,15 +859,19 @@ def api_verify_project(
                 for event in _execute_verify_sequence(
                     user.uid, slug, body.profile_id, body.profile_ids
                 ):
-                    yield f"data: {json.dumps(event)}\n\n"
+                    if event.get("type") == "keepalive":
+                        yield ": keepalive\n\n"
+                    else:
+                        yield f"data: {json.dumps(event)}\n\n"
             except Exception as exc:
                 yield f"data: {json.dumps({'type': 'error', 'detail': str(exc)})}\n\n"
 
         return StreamingResponse(event_stream(), media_type="text/event-stream")
 
-    events = list(
-        _execute_verify_sequence(user.uid, slug, body.profile_id, body.profile_ids)
-    )
+    events = [
+        e for e in _execute_verify_sequence(user.uid, slug, body.profile_id, body.profile_ids)
+        if e.get("type") != "keepalive"
+    ]
     return {"events": events}
 
 
