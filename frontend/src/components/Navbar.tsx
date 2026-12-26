@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 
 import { getFirebaseAuth } from "@/lib/firebase";
-import { getUtcResetCountdown, UserProfile } from "@/lib/api";
+import { clearApiCache, getUtcResetCountdown, UserProfile } from "@/lib/api";
 
 const NAV_ITEMS = [
   { href: "/projects", label: "Projects", icon: FolderKanban },
@@ -54,6 +54,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
 
   async function handleSignOut() {
     setMenuOpen(false);
+    clearApiCache();
     await signOut(getFirebaseAuth());
     window.location.href = "/";
   }

@@ -11,16 +11,23 @@ export function LoadingScreen({
     <div
       role="status"
       aria-label="Loading"
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/55 backdrop-blur-[4px]"
+      className="pointer-events-none fixed inset-0 z-50 flex select-none flex-col items-center justify-center bg-black/50 backdrop-blur-[3px]"
     >
-      <div className="relative flex flex-col items-center">
-        <div className="animate-pulse-ring pointer-events-none absolute -inset-8 rounded-full bg-white/[0.08] blur-2xl" />
+      <div className="pointer-events-none relative flex select-none flex-col items-center">
+        <div
+          aria-hidden="true"
+          className="animate-pulse-ring pointer-events-none absolute -inset-5 rounded-full bg-white/[0.07] blur-xl"
+        />
         <img
           src="/logo.png"
           alt="Project Hub"
-          className="animate-float-logo relative h-24 w-24 object-contain drop-shadow-[0_14px_30px_rgba(255,255,255,0.24)] sm:h-28 sm:w-28"
+          draggable={false}
+          className="animate-float-logo pointer-events-none relative h-14 w-14 select-none object-contain drop-shadow-[0_8px_20px_rgba(255,255,255,0.22)] sm:h-16 sm:w-16"
         />
-        <div className="animate-shadow-pulse mt-3 h-1.5 w-14 rounded-full bg-white/30 blur-sm" />
+        <div
+          aria-hidden="true"
+          className="animate-shadow-pulse pointer-events-none mt-2 h-1 w-9 rounded-full bg-white/25 blur-sm"
+        />
       </div>
     </div>
   );

@@ -164,8 +164,38 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export function fetchMe() {
-  return apiFetch<UserProfile>("/api/me");
+let _meCache: { uid: string; profile: UserProfile } | null = null;
+let _meInFlight: { uid: string; promise: Promise<UserProfile> } | null = null;
+
+export function clearApiCache() {
+  _meCache = null;
+  _meInFlight = null;
+}
+
+export function fetchMe(force = false): Promise<UserProfile> {
+  const uid = getFirebaseAuth().currentUser?.uid;
+  if (!uid) {
+    clearApiCache();
+    return Promise.reject(new Error("Not signed in."));
+  }
+  if (!force && _meCache && _meCache.uid === uid) {
+    return Promise.resolve(_meCache.profile);
+  }
+  if (!force && _meInFlight && _meInFlight.uid === uid) {
+    return _meInFlight.promise;
+  }
+  const promise = apiFetch<UserProfile>("/api/me")
+    .then((profile) => {
+      if (getFirebaseAuth().currentUser?.uid === uid) {
+        _meCache = { uid, profile };
+      }
+      return profile;
+    })
+    .finally(() => {
+      if (_meInFlight?.uid === uid) _meInFlight = null;
+    });
+  _meInFlight = { uid, promise };
+  return promise;
 }
 
 export function fetchProjects() {
