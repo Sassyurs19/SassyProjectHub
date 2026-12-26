@@ -166,10 +166,35 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 let _meCache: { uid: string; profile: UserProfile } | null = null;
 let _meInFlight: { uid: string; promise: Promise<UserProfile> } | null = null;
+const _dataCache = new Map<string, { uid: string; data: unknown }>();
 
 export function clearApiCache() {
   _meCache = null;
   _meInFlight = null;
+  _dataCache.clear();
+}
+
+export function getCachedMe(): UserProfile | null {
+  const uid = getFirebaseAuth().currentUser?.uid;
+  if (!uid || !_meCache || _meCache.uid !== uid) return null;
+  return _meCache.profile;
+}
+
+export function getCachedData<T>(key: string): T | null {
+  const uid = getFirebaseAuth().currentUser?.uid;
+  if (!uid) return null;
+  const entry = _dataCache.get(key);
+  if (!entry || entry.uid !== uid) return null;
+  return entry.data as T;
+}
+
+async function cachedApiFetch<T>(key: string, path: string): Promise<T> {
+  const uid = getFirebaseAuth().currentUser?.uid;
+  const data = await apiFetch<T>(path);
+  if (uid && getFirebaseAuth().currentUser?.uid === uid) {
+    _dataCache.set(key, { uid, data });
+  }
+  return data;
 }
 
 export function fetchMe(force = false): Promise<UserProfile> {
@@ -199,7 +224,7 @@ export function fetchMe(force = false): Promise<UserProfile> {
 }
 
 export function fetchProjects() {
-  return apiFetch<{ projects: ProjectSummary[] }>("/api/projects");
+  return cachedApiFetch<{ projects: ProjectSummary[] }>("projects", "/api/projects");
 }
 
 export function createProject(payload: {
@@ -219,7 +244,7 @@ export function createProject(payload: {
 }
 
 export function fetchWorkspace(slug: string) {
-  return apiFetch<WorkspaceResponse>(`/api/projects/${encodeURIComponent(slug)}`);
+  return cachedApiFetch<WorkspaceResponse>(`workspace:${slug}`, `/api/projects/${encodeURIComponent(slug)}`);
 }
 
 export async function importProjectCsvs(
@@ -373,7 +398,7 @@ export interface AnalysisOverview {
 }
 
 export function fetchAllProfiles() {
-  return apiFetch<{ profiles: GlobalProfileRow[] }>("/api/profiles");
+  return cachedApiFetch<{ profiles: GlobalProfileRow[] }>("profiles", "/api/profiles");
 }
 
 export function createManualProfile(payload: {
@@ -402,11 +427,11 @@ export function deleteProfile(profileId: string) {
 }
 
 export function fetchGlobalHistory(limit = 200) {
-  return apiFetch<{ history: GlobalHistoryRow[] }>(`/api/history?limit=${limit}`);
+  return cachedApiFetch<{ history: GlobalHistoryRow[] }>(`history:${limit}`, `/api/history?limit=${limit}`);
 }
 
 export function fetchAnalysis() {
-  return apiFetch<AnalysisOverview>("/api/analysis");
+  return cachedApiFetch<AnalysisOverview>("analysis", "/api/analysis");
 }
 
 export function deleteProfileKey(profileId: string) {

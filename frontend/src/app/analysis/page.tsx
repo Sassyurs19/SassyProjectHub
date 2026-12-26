@@ -14,6 +14,8 @@ import {
   AnalysisOverview,
   fetchAnalysis,
   fetchMe,
+  getCachedData,
+  getCachedMe,
   streamVerifyProject,
   UserProfile,
 } from "@/lib/api";
@@ -32,9 +34,13 @@ function fmtPts(val: number | null | undefined): string {
 
 export default function AnalysisPage() {
   const router = useRouter();
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [data, setData] = useState<AnalysisOverview | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<UserProfile | null>(() => (isFirebaseConfigured ? getCachedMe() : null));
+  const [data, setData] = useState<AnalysisOverview | null>(() =>
+    isFirebaseConfigured ? getCachedData<AnalysisOverview>("analysis") : null
+  );
+  const [loading, setLoading] = useState(() =>
+    isFirebaseConfigured ? !getCachedData<AnalysisOverview>("analysis") : true
+  );
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [lines, setLines] = useState<string[]>([]);

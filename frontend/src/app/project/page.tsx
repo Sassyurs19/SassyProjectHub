@@ -17,6 +17,8 @@ import {
   fetchMe,
   fetchWalletBalances,
   fetchWorkspace,
+  getCachedData,
+  getCachedMe,
   streamBuzz,
   streamVerifyProject,
   UserProfile,
@@ -45,9 +47,15 @@ function ProjectWorkspaceInner() {
   const params = useSearchParams();
   const slug = params.get("slug") || "4dlabs";
 
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [workspace, setWorkspace] = useState<WorkspaceResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<UserProfile | null>(() => (isFirebaseConfigured ? getCachedMe() : null));
+  const [workspace, setWorkspace] = useState<WorkspaceResponse | null>(() =>
+    isFirebaseConfigured ? getCachedData<WorkspaceResponse>(`workspace:${slug}`) : null
+  );
+  const [loading, setLoading] = useState(() =>
+    isFirebaseConfigured && slug.toLowerCase() !== "titanx"
+      ? !getCachedData<WorkspaceResponse>(`workspace:${slug}`)
+      : slug.toLowerCase() !== "titanx"
+  );
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");

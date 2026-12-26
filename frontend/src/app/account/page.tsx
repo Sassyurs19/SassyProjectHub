@@ -19,17 +19,24 @@ import { LoadingScreen } from "@/components/LoadingScreen";
 import { Navbar } from "@/components/Navbar";
 import {
   AnalysisOverview,
+  clearApiCache,
   fetchAnalysis,
   fetchMe,
+  getCachedData,
+  getCachedMe,
   UserProfile,
 } from "@/lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 
 export default function UserAccountPage() {
   const router = useRouter();
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [analysis, setAnalysis] = useState<AnalysisOverview | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<UserProfile | null>(() => (isFirebaseConfigured ? getCachedMe() : null));
+  const [analysis, setAnalysis] = useState<AnalysisOverview | null>(() =>
+    isFirebaseConfigured ? getCachedData<AnalysisOverview>("analysis") : null
+  );
+  const [loading, setLoading] = useState(() =>
+    isFirebaseConfigured ? !getCachedData<AnalysisOverview>("analysis") : true
+  );
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -61,6 +68,7 @@ export default function UserAccountPage() {
   }, [load, router]);
 
   async function handleSignOut() {
+    clearApiCache();
     await signOut(getFirebaseAuth());
     router.replace("/");
   }

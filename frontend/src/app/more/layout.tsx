@@ -7,22 +7,30 @@ import { onAuthStateChanged } from "firebase/auth";
 import { ArrowLeft } from "lucide-react";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { Navbar } from "@/components/Navbar";
-import { fetchMe, UserProfile } from "@/lib/api";
+import { fetchMe, getCachedMe, UserProfile } from "@/lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 
 export default function MoreLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const path = usePathname();
-  const [user, setUser] = useState<UserProfile | null>(null);
+  const [user, setUser] = useState<UserProfile | null>(() => (isFirebaseConfigured ? getCachedMe() : null));
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!isFirebaseConfigured) return router.replace("/");
     const auth = getFirebaseAuth();
     return onAuthStateChanged(auth, async (session) => {
-      setUser(null);
+      if (!session) {
+        setUser(null);
+        setFailed(false);
+        return router.replace("/");
+      }
+      const cached = getCachedMe();
+      if (cached) {
+        setUser(cached);
+        return;
+      }
       setFailed(false);
-      if (!session) return router.replace("/");
       try {
         const me = await fetchMe();
         if (auth.currentUser?.uid === session.uid) setUser(me);

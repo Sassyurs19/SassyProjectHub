@@ -14,6 +14,8 @@ import {
   fetchAllProfiles,
   fetchMe,
   fetchWalletBalances,
+  getCachedData,
+  getCachedMe,
   GlobalProfileRow,
   UserProfile,
   WalletBalanceEntry,
@@ -28,9 +30,13 @@ function shortAddr(addr: string) {
 
 export default function ProfilesPage() {
   const router = useRouter();
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [profiles, setProfiles] = useState<GlobalProfileRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<UserProfile | null>(() => (isFirebaseConfigured ? getCachedMe() : null));
+  const [profiles, setProfiles] = useState<GlobalProfileRow[]>(() =>
+    isFirebaseConfigured ? getCachedData<{ profiles: GlobalProfileRow[] }>("profiles")?.profiles || [] : []
+  );
+  const [loading, setLoading] = useState(() =>
+    isFirebaseConfigured ? !getCachedData<{ profiles: GlobalProfileRow[] }>("profiles") : true
+  );
   const [error, setError] = useState<string | null>(null);
   const [incomplete, setIncomplete] = useState(false);
   const [search, setSearch] = useState("");

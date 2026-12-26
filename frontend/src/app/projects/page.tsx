@@ -13,6 +13,8 @@ import {
   createProject,
   fetchMe,
   fetchProjects,
+  getCachedData,
+  getCachedMe,
   ProjectSummary,
   streamBuzz,
   UserProfile,
@@ -21,9 +23,13 @@ import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 
 export default function ProjectsHubPage() {
   const router = useRouter();
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [projects, setProjects] = useState<ProjectSummary[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<UserProfile | null>(() => (isFirebaseConfigured ? getCachedMe() : null));
+  const [projects, setProjects] = useState<ProjectSummary[]>(() =>
+    isFirebaseConfigured ? getCachedData<{ projects: ProjectSummary[] }>("projects")?.projects || [] : []
+  );
+  const [loading, setLoading] = useState(() =>
+    isFirebaseConfigured ? !getCachedData<{ projects: ProjectSummary[] }>("projects") : true
+  );
   const [error, setError] = useState<string | null>(null);
   const [buzzingSlug, setBuzzingSlug] = useState<string | null>(null);
   const [buzzStatus, setBuzzStatus] = useState<string | null>(null);

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { OpeningIntro } from "@/components/OpeningIntro";
 import { RenderHeroBackground } from "@/components/RenderHeroBackground";
 import "./globals.css";
 
@@ -27,6 +28,7 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen bg-black text-white antialiased selection:bg-white selection:text-black">
+        <OpeningIntro />
         <RenderHeroBackground />
         <div className="relative z-10 min-h-screen">{children}</div>
       </body>

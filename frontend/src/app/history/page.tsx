@@ -11,6 +11,8 @@ import { Navbar } from "@/components/Navbar";
 import {
   fetchGlobalHistory,
   fetchMe,
+  getCachedData,
+  getCachedMe,
   GlobalHistoryRow,
   UserProfile,
 } from "@/lib/api";
@@ -24,9 +26,13 @@ function shortAddr(addr: string) {
 
 export default function HistoryPage() {
   const router = useRouter();
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [rows, setRows] = useState<GlobalHistoryRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<UserProfile | null>(() => (isFirebaseConfigured ? getCachedMe() : null));
+  const [rows, setRows] = useState<GlobalHistoryRow[]>(() =>
+    isFirebaseConfigured ? getCachedData<{ history: GlobalHistoryRow[] }>("history:500")?.history || [] : []
+  );
+  const [loading, setLoading] = useState(() =>
+    isFirebaseConfigured ? !getCachedData<{ history: GlobalHistoryRow[] }>("history:500") : true
+  );
   const [error, setError] = useState<string | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<"all" | "Success" | "Failed" | "Skipped">("all");
