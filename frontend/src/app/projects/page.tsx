@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
-import { ArrowRight, Plus, Wrench, X, Zap } from "lucide-react";
+import { ArrowRight, Ban, Plus, X, Zap } from "lucide-react";
 
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { Navbar } from "@/components/Navbar";
@@ -165,7 +165,9 @@ export default function ProjectsHubPage() {
             return (
               <div
                 key={proj.slug}
-                className="flex flex-col justify-between rounded-2xl border border-zinc-800/60 bg-[#050505]/85 p-5 backdrop-blur-sm transition hover:border-zinc-700/80"
+                className={`flex flex-col justify-between rounded-2xl border border-zinc-800/60 bg-[#050505]/85 p-5 backdrop-blur-sm transition ${
+                  isTitanX ? "opacity-75" : "hover:border-zinc-700/80"
+                }`}
               >
                 <div>
                   <div className="mb-3 flex items-start justify-between gap-3">
@@ -186,9 +188,9 @@ export default function ProjectsHubPage() {
                     </div>
 
                     {isTitanX ? (
-                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold uppercase tracking-wider text-amber-300">
-                        <Wrench className="h-3 w-3" />
-                        Service Maintenance
+                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-700/80 bg-zinc-900/90 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                        <Ban className="h-3 w-3" />
+                        Unavailable
                       </span>
                     ) : (
                       proj.total_accounts > 0 &&
@@ -197,13 +199,6 @@ export default function ProjectsHubPage() {
                       )
                     )}
                   </div>
-
-                  {isTitanX && (
-                    <div className="mb-3 flex items-center justify-between rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-3 py-1.5 font-[family-name:var(--font-mono)] text-[10px] text-amber-200/90">
-                      <span>Under scheduled maintenance</span>
-                      <span>${Number(proj.daily_volume || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} today</span>
-                    </div>
-                  )}
 
                   <p className="mb-4 text-xs leading-relaxed text-zinc-400">
                     {proj.description || "Daily check-in & score tracker."}
@@ -236,12 +231,24 @@ export default function ProjectsHubPage() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <Link
-                    href={`/project?slug=${encodeURIComponent(proj.slug)}`}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-800/60 bg-white/[0.03] px-3 py-2 text-xs font-medium text-white transition hover:border-zinc-700 hover:bg-zinc-900/80"
-                  >
-                    Open Workspace <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
+                  {isTitanX ? (
+                    <button
+                      type="button"
+                      disabled
+                      aria-disabled="true"
+                      className="inline-flex flex-1 cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-zinc-800/70 bg-zinc-900/50 px-3 py-2 text-xs font-medium text-zinc-500"
+                    >
+                      <Ban className="h-3.5 w-3.5" />
+                      Unavailable
+                    </button>
+                  ) : (
+                    <Link
+                      href={`/project?slug=${encodeURIComponent(proj.slug)}`}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-800/60 bg-white/[0.03] px-3 py-2 text-xs font-medium text-white transition hover:border-zinc-700 hover:bg-zinc-900/80"
+                    >
+                      Open Workspace <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  )}
                   {proj.adapter === "4dlabs" && (
                     <button
                       onClick={() => handleQuickBuzz(proj.slug)}

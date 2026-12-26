@@ -60,10 +60,10 @@ export function Navbar({ user }: { user: UserProfile | null }) {
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-zinc-800/60 bg-zinc-950/95 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-zinc-800/70 bg-black/85 backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:h-16 sm:gap-4 sm:px-6">
-          <div className="flex items-center gap-4">
-            <Link href={user ? "/projects" : "/"} className="flex items-center gap-2.5">
+          <div className="flex items-center gap-5">
+            <Link href={user ? "/projects" : "/"} className="flex items-center gap-2.5 transition hover:opacity-90">
               <img
                 src="/logo.png"
                 alt="Project Hub"
@@ -75,7 +75,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
             </Link>
 
             {user && (
-              <nav className="hidden items-center gap-1 md:flex">
+              <nav className="hidden items-center gap-1 rounded-xl border border-zinc-800/70 bg-zinc-950/90 p-1 md:flex">
                 {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
                   const active =
                     pathname === href || (href === "/more" && pathname.startsWith("/more/")) ||
@@ -83,11 +83,12 @@ export function Navbar({ user }: { user: UserProfile | null }) {
                   return (
                     <Link
                       key={href}
-                      href={href} aria-current={active ? "page" : undefined}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                      href={href}
+                      aria-current={active ? "page" : undefined}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                         active
-                          ? "bg-white/[0.12] text-white ring-1 ring-zinc-800"
-                          : "text-zinc-400 hover:bg-zinc-900/80 hover:text-white"
+                          ? "bg-white text-black shadow-sm"
+                          : "text-zinc-400 hover:bg-white/[0.06] hover:text-white"
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5" />
@@ -100,10 +101,10 @@ export function Navbar({ user }: { user: UserProfile | null }) {
           </div>
 
           <div className="flex items-center gap-2.5 sm:gap-3">
-            <div className="hidden items-center gap-1.5 font-[family-name:var(--font-mono)] text-[11px] text-zinc-400 xl:flex">
-              <Clock className="h-3.5 w-3.5 text-zinc-400" />
+            <div className="hidden items-center gap-1.5 rounded-full border border-zinc-800/70 bg-zinc-950/90 px-3 py-1 font-[family-name:var(--font-mono)] text-[10px] text-zinc-400 lg:flex">
+              <Clock className="h-3 w-3 text-zinc-500" />
               <span className="text-zinc-500">UTC</span>
-              <span className="font-medium text-zinc-200">{countdown}</span>
+              <span className="font-medium tabular-nums text-zinc-200">{countdown}</span>
             </div>
 
             {user && (
@@ -152,7 +153,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
                       <div className="truncate font-[family-name:var(--font-mono)] text-[10px] text-zinc-400">
                         {user.email}
                       </div>
-                      <div className="mt-1.5 flex items-center gap-1.5 font-[family-name:var(--font-mono)] text-[10px] text-zinc-500 xl:hidden">
+                      <div className="mt-1.5 flex items-center gap-1.5 font-[family-name:var(--font-mono)] text-[10px] text-zinc-500 lg:hidden">
                         <Clock className="h-3 w-3" />
                         <span>UTC RESET IN {countdown}</span>
                       </div>
@@ -193,10 +194,10 @@ export function Navbar({ user }: { user: UserProfile | null }) {
       {user && (
         <nav
           aria-label="Mobile Navigation"
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800/60 bg-black/90 backdrop-blur-xl md:hidden"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800/70 bg-black/95 backdrop-blur-xl md:hidden"
           style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
         >
-          <div className="mx-auto grid h-16 max-w-md grid-cols-4 items-center gap-1 px-2">
+          <div className="mx-auto grid h-16 max-w-md grid-cols-4 items-center gap-1.5 px-2.5">
             {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
               const active =
                 pathname === href || (href === "/more" && pathname.startsWith("/more/")) ||
@@ -204,14 +205,15 @@ export function Navbar({ user }: { user: UserProfile | null }) {
               return (
                 <Link
                   key={href}
-                  href={href} aria-current={active ? "page" : undefined}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
                   className={`flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-medium transition ${
                     active
-                      ? "bg-white/[0.12] text-white ring-1 ring-zinc-800"
-                      : "text-zinc-400 hover:text-white"
+                      ? "bg-white text-black"
+                      : "text-zinc-400 hover:bg-zinc-900/70 hover:text-white"
                   }`}
                 >
-                  <Icon className={`h-4 w-4 ${active ? "text-white" : "text-zinc-400"}`} />
+                  <Icon className={`h-4 w-4 ${active ? "text-black" : "text-zinc-400"}`} />
                   <span>{label}</span>
                 </Link>
               );

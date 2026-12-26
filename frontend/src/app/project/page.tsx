@@ -4,14 +4,13 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
-import { ArrowLeft, Plus, ShieldCheck, Trash2, Zap } from "lucide-react";
+import { ArrowLeft, Ban, Plus, ShieldCheck, Trash2, Zap } from "lucide-react";
 import { RunPanel } from "@/components/RunPanel";
 import { ImportCsvModal } from "@/components/ImportCsvModal";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { Navbar } from "@/components/Navbar";
 import { ProfileDrawer } from "@/components/ProfileDrawer";
 import { ProjectLogo } from "@/components/ProjectLogo";
-import { TitanXWorkspace } from "@/components/TitanXWorkspace";
 import {
   AccountRow,
   deleteProfile,
@@ -86,6 +85,11 @@ function ProjectWorkspaceInner() {
   }
 
   const reload = useCallback(async () => {
+    if (slug.toLowerCase() === "titanx") {
+      const me = await fetchMe();
+      setUser(me);
+      return;
+    }
     const [me, ws] = await Promise.all([fetchMe(), fetchWorkspace(slug)]);
     setUser(me);
     setWorkspace(ws);
@@ -312,7 +316,7 @@ function ProjectWorkspaceInner() {
   }
 
   const project = workspace?.project;
-  const isTitanX = project?.adapter === "titanx" || slug === "titanx";
+  const isTitanX = project?.adapter === "titanx" || slug.toLowerCase() === "titanx";
   const busy = buzzingAll || verifyingAll || !!buzzingSingleId || deleting;
   const selected = checkedIds.size;
   const completed = accounts.length - readyToBuzzCount;
@@ -323,17 +327,23 @@ function ProjectWorkspaceInner() {
     <div className="min-h-screen">
       <Navbar user={user} />
       {isTitanX ? (
-        <TitanXWorkspace
-          slug={slug}
-          project={project}
-          accounts={accounts}
-          deleting={deleting}
-          error={error}
-          onOpenImport={() => setImportOpen(true)}
-          onSelectProfile={(id) => setSelectedId(id)}
-          onDeleteProfile={removeProfile}
-          onReload={reload}
-        />
+        <main className="hub-main">
+          <div className="mx-auto max-w-md rounded-2xl border border-zinc-800/80 bg-[#050505]/95 p-8 text-center">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-400">
+              <Ban className="h-5 w-5" />
+            </div>
+            <h1 className="text-lg font-semibold text-white">Titan X Testnet Unavailable</h1>
+            <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+              This project workspace is currently unavailable and cannot be accessed.
+            </p>
+            <Link
+              href="/projects"
+              className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200"
+            >
+              <ArrowLeft size={14} /> Back to Projects
+            </Link>
+          </div>
+        </main>
       ) : (
       <main className="hub-main">
         <Link href="/projects" className="hub-muted inline-flex items-center gap-2 hover:text-white"><ArrowLeft size={14}/> Projects</Link>

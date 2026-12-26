@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
 import Link from "next/link";
-import { ChevronDown, RefreshCw, Search, Wrench } from "lucide-react";
+import { Ban, ChevronDown, RefreshCw, Search } from "lucide-react";
 import { RunPanel } from "@/components/RunPanel";
 
 import { LoadingScreen } from "@/components/LoadingScreen";
@@ -393,9 +393,9 @@ export default function AnalysisPage() {
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-base font-semibold text-white">Titan X · Testnet Analytics</h2>
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-[family-name:var(--font-mono)] text-[9px] font-semibold uppercase text-amber-300">
-                        <Wrench className="h-2.5 w-2.5" />
-                        Service Maintenance
+                      <span className="inline-flex items-center gap-1 rounded-full border border-zinc-700/80 bg-zinc-900/90 px-2 py-0.5 font-[family-name:var(--font-mono)] text-[9px] font-semibold uppercase text-zinc-400">
+                        <Ban className="h-2.5 w-2.5" />
+                        Unavailable
                       </span>
                     </div>
                     <p className="font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
@@ -403,9 +403,15 @@ export default function AnalysisPage() {
                     </p>
                   </div>
                 </div>
-                <Link href="/project?slug=titanx" className="hub-btn text-xs">
-                  Open TitanX Workspace →
-                </Link>
+                <button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  className="hub-btn cursor-not-allowed text-xs opacity-45"
+                >
+                  <Ban size={13} />
+                  Unavailable
+                </button>
               </div>
 
               {txOverview?.enabled ? (
@@ -564,7 +570,7 @@ export default function AnalysisPage() {
                 </>
               ) : (
                 <div className="rounded-2xl border border-zinc-800/70 bg-[#070709]/80 px-4 py-8 text-center text-xs text-zinc-500">
-                  Titan X Testnet telemetry is currently offline under service maintenance.
+                  Titan X Testnet is currently unavailable.
                 </div>
               )}
             </section>

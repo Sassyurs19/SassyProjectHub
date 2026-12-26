@@ -289,8 +289,8 @@ export default function LandingPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <div className="text-sm font-semibold text-white">Titan X · Testnet</div>
-                        <span className="rounded-full border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-[9px] text-amber-300">
-                          MAINTENANCE
+                        <span className="rounded-full border border-zinc-700/80 bg-zinc-900 px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-[9px] text-zinc-400">
+                          UNAVAILABLE
                         </span>
                       </div>
                       <div className="font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
@@ -359,17 +359,17 @@ export default function LandingPage() {
                     </div>
                   ) : (
                     <div className="space-y-1">
-                      <div className="text-amber-300">
-                        [NOTICE] Titan X Testnet is currently under Service Maintenance
+                      <div className="text-zinc-400">
+                        [STATUS] Titan X Testnet is currently unavailable
                       </div>
                       <div className="text-zinc-300">
-                        [01/10] Backup 01 · Canton Session → <span className="text-emerald-400">READY</span> · 240.50 USDCX
+                        [01/10] Backup 01 · Canton Session → <span className="text-zinc-400">PAUSED</span> · 240.50 USDCX
                       </div>
                       <div className="text-zinc-300">
                         [02/10] Backup 02 · BTC-USDCX → <span className="text-indigo-300">INDEXED</span> · $1,240 vol · +18 pts
                       </div>
-                      <div className="text-zinc-400">
-                        [SYNC] Isolated leaderboard &amp; 14-day volume metrics preserved
+                      <div className="text-zinc-500">
+                        [SYNC] Historical leaderboard &amp; volume metrics preserved
                       </div>
                     </div>
                   )}
@@ -378,7 +378,7 @@ export default function LandingPage() {
                 <div className="mt-4 border-t border-zinc-800/60 pt-2.5 text-white">
                   {previewTab === "4dlabs"
                     ? "✓ Completed Batch · Privy Token Cached · Zero Duplicate Gas Spent"
-                    : "✓ Isolated Engine · Maintenance Guard Active · Multi-Project Workspace Ready"}
+                    : "● Workspace Unavailable · Historical Metrics Preserved"}
                 </div>
               </div>
             </div>
