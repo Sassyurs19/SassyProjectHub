@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LOADER_MEDIA_CLASS, LOADER_OVERLAY_CLASS } from "./LoadingScreen";
 
 const INTRO_SESSION_KEY = "hub_opening_intro_seen";
 
@@ -54,7 +55,7 @@ export function OpeningIntro() {
   return (
     <div
       aria-hidden="true"
-      className={`pointer-events-none fixed inset-0 z-[100] flex select-none items-center justify-center bg-black transition-opacity duration-300 ${
+      className={`${LOADER_OVERLAY_CLASS} z-[100] transition-opacity duration-300 ${
         phase === "fading" ? "opacity-0" : "opacity-100"
       }`}
     >
@@ -69,7 +70,7 @@ export function OpeningIntro() {
         disablePictureInPicture
         onEnded={finish}
         onError={finish}
-        className="pointer-events-none h-44 w-44 select-none object-contain mix-blend-screen sm:h-52 sm:w-52"
+        className={LOADER_MEDIA_CLASS}
       />
     </div>
   );

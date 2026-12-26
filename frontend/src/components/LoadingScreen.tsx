@@ -1,5 +1,11 @@
 "use client";
 
+export const LOADER_MEDIA_CLASS =
+  "pointer-events-none relative h-24 w-24 select-none object-contain mix-blend-screen sm:h-28 sm:w-28";
+
+export const LOADER_OVERLAY_CLASS =
+  "pointer-events-none fixed inset-0 flex select-none items-center justify-center bg-black";
+
 export function LoadingScreen({
   title: _title,
   subtitle: _subtitle,
@@ -11,26 +17,19 @@ export function LoadingScreen({
     <div
       role="status"
       aria-label="Loading"
-      className="pointer-events-none fixed inset-0 z-50 flex select-none items-center justify-center bg-black/60 backdrop-blur-[3px]"
+      className={`${LOADER_OVERLAY_CLASS} z-50`}
     >
-      <div className="pointer-events-none relative flex select-none flex-col items-center">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -inset-4 rounded-full bg-white/[0.06] blur-xl"
-        />
-        <video
-          src="/loading-loop.mp4"
-          poster="/logo.png"
-          autoPlay
-          loop
-          muted
-          playsInline
-          preload="auto"
-          controls={false}
-          disablePictureInPicture
-          className="pointer-events-none relative h-16 w-16 select-none object-contain mix-blend-screen sm:h-20 sm:w-20"
-        />
-      </div>
+      <video
+        src="/loading-loop.mp4"
+        autoPlay
+        loop
+        muted
+        playsInline
+        preload="auto"
+        controls={false}
+        disablePictureInPicture
+        className={LOADER_MEDIA_CLASS}
+      />
     </div>
   );
 }
