@@ -28,6 +28,7 @@ from adapters.titanx import (
     run_wallet_trade_cycle,
 )
 from auth import AuthUser, require_allowed_user
+from balances import fetch_bsc_balances_usdt
 from config import get_settings
 from store import (
     clear_titanx_session,
@@ -323,6 +324,23 @@ async def api_import_csv(
 def api_list_profiles(user: AuthUser = Depends(require_allowed_user)) -> dict[str, Any]:
     touch_user_and_seed_defaults(user.uid, user.email, user.name)
     return {"profiles": list_all_profiles(user.uid)}
+
+
+@app.get("/api/wallets/balances")
+def api_wallet_balances(
+    slug: str | None = Query(default=None),
+    refresh: bool = Query(default=False),
+    user: AuthUser = Depends(require_allowed_user),
+) -> dict[str, Any]:
+    try:
+        if slug:
+            rows = get_project_workspace(user.uid, slug).get("accounts", [])
+        else:
+            rows = list_all_profiles(user.uid)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    addrs = [str(r.get("metamask_address") or "") for r in rows if r.get("metamask_address")]
+    return fetch_bsc_balances_usdt(addrs, force_refresh=refresh)
 
 
 @app.post("/api/profiles", status_code=status.HTTP_201_CREATED)

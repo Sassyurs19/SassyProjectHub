@@ -4,7 +4,7 @@ import "../mobile-reports.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
-import { Download, ExternalLink, RefreshCw } from "lucide-react";
+import { ChevronDown, Download, ExternalLink, RefreshCw } from "lucide-react";
 
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { Navbar } from "@/components/Navbar";
@@ -33,15 +33,16 @@ export default function HistoryPage() {
   const [projectFilter, setProjectFilter] = useState("all");
   const [search, setSearch] = useState("");
 
-  const [day,setDay] = useState("");
-  const [refreshing,setRefreshing] = useState(false);
+  const [day, setDay] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+  const [openDays, setOpenDays] = useState<Set<string>>(new Set());
   useEffect(() => {
     const project = new URLSearchParams(window.location.search).get("project");
     if (project) setProjectFilter(project);
   }, []);
 
   const load = useCallback(async () => {
-    const [me, hist] = await Promise.all([fetchMe(), fetchGlobalHistory(250)]);
+    const [me, hist] = await Promise.all([fetchMe(), fetchGlobalHistory(500)]);
     setUser(me);
     setRows(hist.history);
   }, []);
@@ -123,6 +124,76 @@ export default function HistoryPage() {
       hasTx,
     };
   }, [filtered]);
+
+  const todayUtc = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  const dailyGroups = useMemo(() => {
+    const map = new Map<string, GlobalHistoryRow[]>();
+    for (const r of filtered) {
+      const dateKey = (r.timestamp || "").slice(0, 10) || "Unknown";
+      const list = map.get(dateKey);
+      if (list) list.push(r);
+      else map.set(dateKey, [r]);
+    }
+    return Array.from(map.entries())
+      .sort(([a], [b]) => b.localeCompare(a))
+      .map(([dateKey, items]) => {
+        let ok = 0;
+        let fail = 0;
+        let skip = 0;
+        let score = 0;
+        let gasBnb = 0;
+        let txVol = 0;
+        let has4d = false;
+        let hasTx = false;
+        const projSet = new Set<string>();
+        for (const r of items) {
+          projSet.add(r.project_name);
+          if (r.status === "Success") ok += 1;
+          else if (r.status === "Failed") fail += 1;
+          else if (r.status === "Skipped") skip += 1;
+          if (r.project_slug === "titanx" || r.action) {
+            hasTx = true;
+            txVol += Number(r.volume_usdcx || 0);
+          } else {
+            has4d = true;
+            score += Number(r.score_delta || 0);
+            const f = parseFloat(r.fee_bnb || "0");
+            if (!Number.isNaN(f)) gasBnb += f;
+          }
+        }
+        return {
+          date: dateKey,
+          items,
+          projects: Array.from(projSet),
+          ok,
+          fail,
+          skip,
+          score,
+          gas: gasBnb.toFixed(6),
+          txVol,
+          has4d,
+          hasTx,
+        };
+      });
+  }, [filtered]);
+
+  function toggleDay(dateKey: string) {
+    setOpenDays((prev) => {
+      const next = new Set(prev);
+      if (next.has(dateKey)) next.delete(dateKey);
+      else next.add(dateKey);
+      return next;
+    });
+  }
+
+  function toggleAllDays() {
+    if (openDays.size === dailyGroups.length && dailyGroups.length > 0) {
+      setOpenDays(new Set());
+    } else {
+      setOpenDays(new Set(dailyGroups.map((g) => g.date)));
+    }
+  }
 
   function exportCsv() {
     const headers = [
@@ -220,69 +291,173 @@ export default function HistoryPage() {
             <button className="hub-btn" onClick={()=>{setSearch(""); setProjectFilter("all"); setDay(""); setStatusFilter("all"); window.history.replaceState(null,"","/history");}}>Reset</button>
           </div>
           <div className="hub-head hub-muted bg-zinc-900 px-5 py-3">
-            <span>{stats.total} records · <span className="text-emerald-300">{stats.ok} successful</span> · <span className="text-rose-300">{stats.fail} failed</span></span>
             <span>
-              {stats.has4d && `${stats.gas} BNB fees`}
-              {stats.has4d && stats.hasTx && " · "}
-              {stats.hasTx && `$${stats.txVol} Vol ($${stats.txFee} USDCX fees)`}
+              {dailyGroups.length} {dailyGroups.length === 1 ? "day" : "days"} · {stats.total} records ·{" "}
+              <span className="text-emerald-300">{stats.ok} ok</span>
+              {stats.fail > 0 && <> · <span className="text-rose-300">{stats.fail} failed</span></>}
             </span>
+            <div className="flex items-center gap-3">
+              <span>
+                {stats.has4d && `${stats.gas} BNB fees`}
+                {stats.has4d && stats.hasTx && " · "}
+                {stats.hasTx && `$${stats.txVol} Vol ($${stats.txFee} USDCX fees)`}
+              </span>
+              {dailyGroups.length > 1 && (
+                <button
+                  type="button"
+                  onClick={toggleAllDays}
+                  className="font-[family-name:var(--font-mono)] text-[10px] text-zinc-300 underline-offset-2 hover:text-white hover:underline"
+                >
+                  {openDays.size === dailyGroups.length ? "Collapse all" : "Expand all"}
+                </button>
+              )}
+            </div>
           </div>
-          {filtered.map(r => {
-            const isTx = r.project_slug === "titanx" || Boolean(r.action);
+          {dailyGroups.map((group) => {
+            const isOpen = openDays.has(group.date) || Boolean(day);
+            const isToday = group.date === todayUtc;
+            const overallStatus =
+              group.fail === 0 && group.ok > 0
+                ? "Complete"
+                : group.ok === 0 && group.fail > 0
+                  ? "Failed"
+                  : group.ok > 0
+                    ? "Partial"
+                    : "Skipped";
+            const statusCls =
+              overallStatus === "Complete"
+                ? "bg-emerald-400/10 text-emerald-300"
+                : overallStatus === "Failed"
+                  ? "bg-rose-400/10 text-rose-300"
+                  : overallStatus === "Partial"
+                    ? "bg-amber-400/10 text-amber-300"
+                    : "bg-zinc-800 text-zinc-300";
+
             return (
-              <details className="hub-row" key={r.project_slug + r.id}>
-                <summary className="flex cursor-pointer list-none items-center gap-3">
+              <div key={group.date} className="border-t border-zinc-800/80">
+                <button
+                  type="button"
+                  onClick={() => toggleDay(group.date)}
+                  aria-expanded={isOpen}
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm tabular-nums transition hover:bg-white/[0.03] sm:px-5"
+                >
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">
-                      {r.profile_name}
-                      {isTx && r.action && (
-                        <span className="ml-2 font-[family-name:var(--font-mono)] text-[10px] uppercase text-zinc-400">
-                          [{r.action.replace("_", " ")}]
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-[family-name:var(--font-mono)] text-sm font-semibold text-white">
+                        {group.date}
+                      </span>
+                      {isToday && (
+                        <span className="rounded-full bg-white/15 px-2 py-0.5 font-[family-name:var(--font-mono)] text-[9px] font-semibold text-white">
+                          TODAY
                         </span>
                       )}
+                      {group.projects.map((p) => (
+                        <span
+                          key={p}
+                          className="rounded-full border border-zinc-800 bg-black/60 px-2 py-0.5 font-[family-name:var(--font-mono)] text-[9px] text-zinc-400"
+                        >
+                          {p}
+                        </span>
+                      ))}
                     </div>
-                    <div className="hub-muted truncate">
-                      <span className="desktop-time">{r.project_name} · {r.timestamp.slice(0,16).replace("T"," ")}</span>
-                      <span className="hidden phone-time">{r.project_name}</span>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
+                      <span>{group.items.length} runs</span>
+                      <span className="text-emerald-300">{group.ok} ok</span>
+                      {group.fail > 0 && <span className="text-rose-300">{group.fail} failed</span>}
+                      {group.skip > 0 && <span className="text-zinc-500">{group.skip} skipped</span>}
+                      <span className="text-zinc-600">· {isOpen ? "Click to hide" : "Click to view"}</span>
                     </div>
                   </div>
-                  {isTx ? (
-                    <>
-                      <span className="hidden w-36 text-right font-[family-name:var(--font-mono)] text-xs text-zinc-300 sm:inline">
-                        {r.market ? `${r.market} ${(r.side || "").toUpperCase()}` : "Account"}
-                      </span>
-                      <span className="hidden w-24 text-right font-[family-name:var(--font-mono)] text-xs sm:inline">
-                        {r.volume_usdcx ? `$${Number(r.volume_usdcx).toLocaleString()}` : "—"}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="hidden w-36 text-right text-zinc-400 sm:inline">{r.fee_bnb || "0"} BNB</span>
-                      <span className="hidden w-24 text-right sm:inline">{r.score_delta || 0} pts</span>
-                    </>
-                  )}
-                  <span className={`w-20 rounded-full py-1 text-center text-xs ${r.status==="Success" ? "bg-emerald-400/10 text-emerald-300" : r.status==="Failed" ? "bg-rose-400/10 text-rose-300" : "bg-zinc-800 text-zinc-300"}`}>{r.status}</span>
-                  <span className="hidden phone-line">
-                    <time dateTime={r.timestamp}>{r.timestamp.slice(0,16).replace("T"," ")}</time>
-                    <span>{isTx ? (r.volume_usdcx ? `$${Number(r.volume_usdcx).toLocaleString()}` : (r.action || "")) : `${r.score_delta || 0} pts`}</span>
+
+                  <div className="hidden text-right font-[family-name:var(--font-mono)] text-xs sm:block">
+                    {group.has4d && (
+                      <div className="font-semibold text-white">+{group.score} pts</div>
+                    )}
+                    <div className="text-[10px] text-zinc-500">
+                      {group.has4d && `${group.gas} BNB`}
+                      {group.has4d && group.hasTx && " · "}
+                      {group.hasTx && `$${group.txVol.toLocaleString(undefined, { maximumFractionDigits: 0 })} vol`}
+                    </div>
+                  </div>
+
+                  <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${statusCls}`}>
+                    {overallStatus}
                   </span>
-                  <span aria-hidden>⌄</span>
-                </summary>
-                <div className="hub-muted mt-3 space-y-1 break-all rounded-xl bg-zinc-900 p-3">
-                  <p>{r.metamask_address || "No address recorded"}</p>
-                  {isTx ? (
-                    <p>
-                      {r.action || "titanx"} {r.market ? `· ${r.market} ${r.side || ""} · size ${r.size || "0"} @ $${r.price || "0"}` : ""}
-                      {r.volume_usdcx ? ` · Vol $${Number(r.volume_usdcx).toLocaleString()} · Fee ${r.fee_usdcx || 0} USDCX` : ""}
-                      {r.order_id ? ` · Order ${r.order_id}` : ""}
-                    </p>
-                  ) : (
-                    <p>{r.region} · {r.score_delta || 0} pts · {r.fee_bnb || "0"} BNB</p>
-                  )}
-                  {r.error && <p className="text-rose-300">{r.error}</p>}
-                  {!isTx && r.tx_hash && <a className="inline-flex items-center gap-1 text-indigo-200 underline" target="_blank" rel="noreferrer" href={`https://bscscan.com/tx/${r.tx_hash}`}>View {shortAddr(r.tx_hash)} on BscScan <ExternalLink size={12}/></a>}
-                </div>
-              </details>
+
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform duration-200 ${
+                      isOpen ? "rotate-180 text-white" : ""
+                    }`}
+                  />
+                </button>
+
+                {isOpen && (
+                  <div className="divide-y divide-zinc-800/50 border-t border-zinc-800/70 bg-black/55">
+                    {group.items.map((r) => {
+                      const isTx = r.project_slug === "titanx" || Boolean(r.action);
+                      return (
+                        <div
+                          key={r.project_slug + r.id}
+                          className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs tabular-nums sm:px-6"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-medium text-zinc-100">{r.profile_name}</span>
+                              <span className="font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
+                                {r.timestamp.slice(11, 16)} UTC
+                              </span>
+                              <span className="hidden font-[family-name:var(--font-mono)] text-[10px] text-zinc-600 sm:inline">
+                                {shortAddr(r.metamask_address)}
+                              </span>
+                            </div>
+                            {r.error && (
+                              <div className="mt-0.5 break-all text-[10px] text-rose-300">{r.error}</div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-3 font-[family-name:var(--font-mono)] text-[11px]">
+                            {isTx ? (
+                              <span className="text-zinc-300">
+                                {r.market ? `${r.market} ` : ""}
+                                {r.volume_usdcx ? `$${Number(r.volume_usdcx).toLocaleString()}` : r.action || ""}
+                              </span>
+                            ) : (
+                              <>
+                                <span className="hidden text-zinc-500 sm:inline">
+                                  {r.region} · {r.fee_bnb || "0"} BNB
+                                </span>
+                                <span className="text-zinc-200">+{r.score_delta || 0} pts</span>
+                              </>
+                            )}
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] ${
+                                r.status === "Success"
+                                  ? "bg-emerald-400/10 text-emerald-300"
+                                  : r.status === "Failed"
+                                    ? "bg-rose-400/10 text-rose-300"
+                                    : "bg-zinc-800 text-zinc-300"
+                              }`}
+                            >
+                              {r.status}
+                            </span>
+                            {!isTx && r.tx_hash && (
+                              <a
+                                target="_blank"
+                                rel="noreferrer"
+                                href={`https://bscscan.com/tx/${r.tx_hash}`}
+                                title={r.tx_hash}
+                                className="inline-flex items-center gap-1 text-[10px] text-indigo-300 hover:text-indigo-200"
+                              >
+                                Tx <ExternalLink size={11} />
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             );
           })}
           {!filtered.length && <p className="hub-empty">{rows.length ? "No matches. Reset filters to see all records." : "No activity yet."}</p>}

@@ -681,3 +681,23 @@ export async function streamTitanXCloseAll(
     onEvent as unknown as (event: BuzzEvent) => void
   );
 }
+
+export interface WalletBalanceEntry {
+  bnb: string;
+  usdt_token: string;
+  total_usdt: number;
+}
+
+export interface WalletBalancesResponse {
+  bnb_price_usdt: number;
+  total_usdt: number;
+  balances: Record<string, WalletBalanceEntry>;
+}
+
+export function fetchWalletBalances(slug?: string, refresh = false) {
+  const qs = new URLSearchParams();
+  if (slug) qs.set("slug", slug);
+  if (refresh) qs.set("refresh", "true");
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiFetch<WalletBalancesResponse>(`/api/wallets/balances${suffix}`);
+}

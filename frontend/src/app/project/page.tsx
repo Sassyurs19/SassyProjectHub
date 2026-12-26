@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
-import { ArrowLeft, Ban, Plus, ShieldCheck, Trash2, Zap } from "lucide-react";
+import { ArrowLeft, Ban, Plus, RefreshCw, ShieldCheck, Trash2, Zap } from "lucide-react";
 import { RunPanel } from "@/components/RunPanel";
 import { ImportCsvModal } from "@/components/ImportCsvModal";
 import { LoadingScreen } from "@/components/LoadingScreen";
@@ -15,10 +15,12 @@ import {
   AccountRow,
   deleteProfile,
   fetchMe,
+  fetchWalletBalances,
   fetchWorkspace,
   streamBuzz,
   streamVerifyProject,
   UserProfile,
+  WalletBalanceEntry,
   WorkspaceResponse,
 } from "@/lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
@@ -67,6 +69,23 @@ function ProjectWorkspaceInner() {
   });
   const [buzzLogs, setBuzzLogs] = useState<string[]>([]);
   const [deleting, setDeleting] = useState(false);
+  const [balances, setBalances] = useState<Record<string, WalletBalanceEntry>>({});
+  const [totalUsdt, setTotalUsdt] = useState<number | null>(null);
+  const [loadingBalances, setLoadingBalances] = useState(false);
+
+  const loadBalances = useCallback(async (force = false) => {
+    if (slug.toLowerCase() === "titanx") return;
+    setLoadingBalances(true);
+    try {
+      const res = await fetchWalletBalances(slug, force);
+      setBalances(res.balances || {});
+      setTotalUsdt(res.total_usdt);
+    } catch {
+      // Keep UI usable if live balance endpoint is still deploying or RPC is busy.
+    } finally {
+      setLoadingBalances(false);
+    }
+  }, [slug]);
 
   async function removeProfile(account: AccountRow) {
     if (!window.confirm(`Delete ${account.profile_name} and its stored key from every project? Keep an independent backup before deleting. History will remain.`)) return;
@@ -97,7 +116,8 @@ function ProjectWorkspaceInner() {
     if (ws.project?.default_region) {
       setRegion(ws.project.default_region);
     }
-  }, [slug]);
+    void loadBalances(false);
+  }, [loadBalances, slug]);
 
   useEffect(() => {
     if (!isFirebaseConfigured) {
@@ -354,7 +374,25 @@ function ProjectWorkspaceInner() {
             </div>
             <div>
               <h1 className="hub-title">{project?.name || slug}</h1>
-              <p className="hub-muted mt-1">{project?.chain} · {completed} of {accounts.length} checked in today · {project?.total_score ?? 0} points</p>
+              <p className="hub-muted mt-1 flex flex-wrap items-center gap-2">
+                <span>
+                  {project?.chain} · {completed} of {accounts.length} checked in today · {project?.total_score ?? 0} points
+                </span>
+                {totalUsdt !== null && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-[family-name:var(--font-mono)] text-[10px] text-emerald-300">
+                    Total ~${totalUsdt.toFixed(2)} USDT
+                    <button
+                      type="button"
+                      onClick={() => loadBalances(true)}
+                      disabled={loadingBalances}
+                      title="Refresh live balances"
+                      className="ml-0.5 hover:text-white disabled:opacity-40"
+                    >
+                      <RefreshCw size={10} className={loadingBalances ? "animate-spin" : ""} />
+                    </button>
+                  </span>
+                )}
+              </p>
             </div>
           </div>
           <button className="hub-btn" disabled={busy} onClick={() => setImportOpen(true)}><Plus size={16}/> Add profiles</button>
@@ -399,23 +437,34 @@ function ProjectWorkspaceInner() {
             <label className="flex items-center gap-3"><input type="checkbox" disabled={!filteredAccounts.length || busy} checked={!!filteredAccounts.length && filteredAccounts.every(a => checkedIds.has(a.id))} onChange={toggleAllVisible}/> Select visible ({filteredAccounts.length})</label>
             {selected ? <button onClick={() => setCheckedIds(new Set())}>Clear selection</button> : <Link href="/profiles">Manage profiles</Link>}
           </div>
-          {filteredAccounts.map(a => (
-            <div key={a.id} className="hub-row flex items-center gap-3">
-              <input type="checkbox" disabled={busy} aria-label={`Select ${a.profile_name}`} checked={checkedIds.has(a.id)} onChange={() => toggleCheckbox(a.id)} />
-              <button disabled={busy} className="min-w-0 flex-1 text-left hover:text-indigo-300" onClick={() => setSelectedId(a.id)}>
-                <span className="block truncate font-medium">{a.profile_name}</span>
-                <span className="hub-muted font-mono">{shortAddr(a.metamask_address)}</span>
-              </button>
-              <span className="hidden w-24 text-right text-zinc-400 sm:block">{a.streak}d streak</span>
-              <div className="w-24 text-right">{a.total_score} pts
-                <div className={a.checked_in_today ? "text-xs text-emerald-300" : "text-xs text-zinc-400"}>{a.checked_in_today ? "Checked in" : "Pending"}</div>
+          {filteredAccounts.map((a) => {
+            const bal = balances[(a.metamask_address || "").toLowerCase()];
+            return (
+              <div key={a.id} className="hub-row flex items-center gap-3">
+                <input type="checkbox" disabled={busy} aria-label={`Select ${a.profile_name}`} checked={checkedIds.has(a.id)} onChange={() => toggleCheckbox(a.id)} />
+                <button disabled={busy} className="min-w-0 flex-1 text-left hover:text-indigo-300" onClick={() => setSelectedId(a.id)}>
+                  <span className="block truncate font-medium">{a.profile_name}</span>
+                  <span className="hub-muted font-mono">{shortAddr(a.metamask_address)}</span>
+                </button>
+                <div className="w-24 text-right font-[family-name:var(--font-mono)]">
+                  <div className="text-xs font-medium text-emerald-300">
+                    {bal ? `~$${bal.total_usdt.toFixed(2)}` : loadingBalances ? "..." : "—"}
+                  </div>
+                  <div className="text-[10px] text-zinc-500">
+                    {bal ? `${bal.bnb} BNB` : "~USDT"}
+                  </div>
+                </div>
+                <span className="hidden w-20 text-right text-zinc-400 sm:block">{a.streak}d streak</span>
+                <div className="w-20 text-right">{a.total_score} pts
+                  <div className={a.checked_in_today ? "text-xs text-emerald-300" : "text-xs text-zinc-400"}>{a.checked_in_today ? "Checked in" : "Pending"}</div>
+                </div>
+                <button className="flex min-h-10 items-center gap-1 rounded-lg px-2 text-rose-300 hover:bg-rose-400/10" disabled={busy}
+                  aria-label={`Delete ${a.profile_name}`} onClick={() => removeProfile(a)}>
+                  <Trash2 size={16}/><span className="hidden sm:inline">Delete</span>
+                </button>
               </div>
-              <button className="flex min-h-10 items-center gap-1 rounded-lg px-2 text-rose-300 hover:bg-rose-400/10" disabled={busy}
-                aria-label={`Delete ${a.profile_name}`} onClick={() => removeProfile(a)}>
-                <Trash2 size={16}/><span className="hidden sm:inline">Delete</span>
-              </button>
-            </div>
-          ))}
+            );
+          })}
           {!filteredAccounts.length && <p className="hub-empty">{accounts.length ? "No matching profiles." : "Add a MetaMask address and matching private key to get started."}</p>}
         </section>
         <div className="hub-head hub-muted"><Link href="/profiles?view=incomplete">Review incomplete profiles</Link><Link href={`/history?project=${encodeURIComponent(slug)}`}>View project history →</Link></div>
@@ -425,6 +474,7 @@ function ProjectWorkspaceInner() {
       <ProfileDrawer
         account={selectedAccount}
         projectName={project?.name || slug}
+        balance={selectedAccount ? balances[(selectedAccount.metamask_address || "").toLowerCase()] || null : null}
         onClose={() => setSelectedId(null)}
         onSaved={reload}
         onBuzzSingle={project?.adapter === "4dlabs" ? (pid) => { setSelectedId(null); return runBuzz({ singleId: pid }); } : undefined}

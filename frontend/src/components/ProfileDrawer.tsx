@@ -12,11 +12,18 @@ import {
   Zap,
 } from "lucide-react";
 
-import { AccountRow, deleteProfile, deleteProfileKey, updateProfile } from "@/lib/api";
+import {
+  AccountRow,
+  deleteProfile,
+  deleteProfileKey,
+  updateProfile,
+  WalletBalanceEntry,
+} from "@/lib/api";
 
 interface ProfileDrawerProps {
   account: AccountRow | null;
   projectName: string;
+  balance?: WalletBalanceEntry | null;
   onClose: () => void;
   onSaved: () => Promise<void>;
   onBuzzSingle?: (profileId: string) => Promise<void>;
@@ -26,6 +33,7 @@ interface ProfileDrawerProps {
 export function ProfileDrawer({
   account,
   projectName,
+  balance,
   onClose,
   onSaved,
   onBuzzSingle,
@@ -155,6 +163,12 @@ export function ProfileDrawer({
             <p className="mt-0.5 font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
               {projectName} · SCORE: <span className="text-white">{account.total_score}</span> · STREAK:{" "}
               <span className="text-white">{account.streak}D</span>
+              {balance && (
+                <>
+                  {" "}· BAL: <span className="text-emerald-300">~${balance.total_usdt.toFixed(2)}</span>{" "}
+                  <span className="text-zinc-500">({balance.bnb} BNB)</span>
+                </>
+              )}
             </p>
           </div>
           <button

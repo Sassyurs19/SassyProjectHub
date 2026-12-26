@@ -13,8 +13,10 @@ import {
   AccountRow,
   fetchAllProfiles,
   fetchMe,
+  fetchWalletBalances,
   GlobalProfileRow,
   UserProfile,
+  WalletBalanceEntry,
 } from "@/lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 
@@ -34,11 +36,19 @@ export default function ProfilesPage() {
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [balances, setBalances] = useState<Record<string, WalletBalanceEntry>>({});
+  const [totalUsdt, setTotalUsdt] = useState<number | null>(null);
 
   const reload = useCallback(async () => {
     const [me, res] = await Promise.all([fetchMe(), fetchAllProfiles()]);
     setUser(me);
     setProfiles(res.profiles);
+    fetchWalletBalances()
+      .then((b) => {
+        setBalances(b.balances || {});
+        setTotalUsdt(b.total_usdt);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -132,6 +142,11 @@ export default function ProfilesPage() {
             <span>
               {profiles.filter((p) => p.has_private_key).length} Keys Saved
             </span>
+            {totalUsdt !== null && (
+              <span className="text-emerald-300">
+                Total ~${totalUsdt.toFixed(2)} USDT
+              </span>
+            )}
           </div>
 
           <div className="relative w-full sm:w-80">
@@ -192,6 +207,11 @@ export default function ProfilesPage() {
 
                     <div className="shrink-0 text-right font-[family-name:var(--font-mono)]">
                       <div className="text-xs font-semibold text-white">{prof.total_score} pts</div>
+                      <div className="mt-0.5 text-[10px] text-emerald-300">
+                        {balances[(prof.metamask_address || "").toLowerCase()]
+                          ? `~$${balances[(prof.metamask_address || "").toLowerCase()].total_usdt.toFixed(2)}`
+                          : "—"}
+                      </div>
                       <div className="mt-0.5 text-[10px]">
                         {prof.checked_in_today ? (
                           <span className="text-emerald-400">Done</span>
@@ -231,6 +251,7 @@ export default function ProfilesPage() {
                       <th className="px-4 py-3">Discord / Twitter</th>
                       <th className="px-4 py-3">MetaMask / Phantom</th>
                       <th className="px-4 py-3">Vault Key</th>
+                      <th className="px-4 py-3 text-right">Balance (~USDT)</th>
                       <th className="px-4 py-3">Today</th>
                       <th className="px-4 py-3 text-right">Total Score</th>
                     </tr>
@@ -268,6 +289,19 @@ export default function ProfilesPage() {
                             </span>
                           )}
                         </td>
+                        <td className="px-4 py-3 text-right font-[family-name:var(--font-mono)]">
+                          {(() => {
+                            const bal = balances[(prof.metamask_address || "").toLowerCase()];
+                            return bal ? (
+                              <>
+                                <div className="text-xs font-medium text-emerald-300">~${bal.total_usdt.toFixed(2)}</div>
+                                <div className="text-[10px] text-zinc-500">{bal.bnb} BNB</div>
+                              </>
+                            ) : (
+                              <span className="text-zinc-500">—</span>
+                            );
+                          })()}
+                        </td>
                         <td className="px-4 py-3">
                           {prof.checked_in_today ? (
                             <span className="inline-flex items-center gap-1 text-emerald-400">
@@ -293,6 +327,7 @@ export default function ProfilesPage() {
       <ProfileDrawer
         account={selectedDrawerRow}
         projectName="All Enrolled Projects"
+        balance={selectedDrawerRow ? balances[(selectedDrawerRow.metamask_address || "").toLowerCase()] || null : null}
         onClose={() => setSelectedId(null)}
         onSaved={reload}
       />
