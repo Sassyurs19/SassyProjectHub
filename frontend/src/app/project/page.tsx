@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
 import { ArrowLeft, Ban, Plus, RefreshCw, ShieldCheck, Trash2, Zap } from "lucide-react";
 import { RunPanel } from "@/components/RunPanel";
+import { FourDLabsRoadmap } from "@/components/FourDLabsRoadmap";
 import { ImportCsvModal } from "@/components/ImportCsvModal";
 import { KinMinerDashboard } from "@/components/KinMinerDashboard";
 import { LoadingScreen } from "@/components/LoadingScreen";
@@ -410,6 +411,7 @@ function ProjectWorkspaceInner() {
           <button className="hub-btn" disabled={busy} onClick={() => setImportOpen(true)}><Plus size={16}/> Add profiles</button>
         </header>
         {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+        {project?.adapter === "4dlabs" && <FourDLabsRoadmap />}
         {project?.adapter === "4dlabs" && <div className="hub-head">
           <button className="hub-btn" disabled={busy || !accounts.length} onClick={() => runVerify(!!selected)}>
             <ShieldCheck size={16}/>{verifyingAll ? "Verifying..." : "Verify with 4DLabs"}{selected ? ` (${selected})` : ""}

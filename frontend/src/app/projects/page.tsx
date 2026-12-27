@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
 import { ArrowRight, Ban, Plus, X, Zap } from "lucide-react";
 
+import { getFourDLabsCountdownSummary } from "@/components/FourDLabsRoadmap";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { Navbar } from "@/components/Navbar";
 import { ProjectLogo } from "@/components/ProjectLogo";
@@ -34,6 +35,13 @@ export default function ProjectsHubPage() {
   const [buzzingSlug, setBuzzingSlug] = useState<string | null>(null);
   const [buzzStatus, setBuzzStatus] = useState<string | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(0);
+
+  useEffect(() => {
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const loadAll = useCallback(async () => {
     const [me, list] = await Promise.all([fetchMe(), fetchProjects()]);
@@ -103,6 +111,7 @@ export default function ProjectsHubPage() {
   const totalScoreAll = checkinProjects.reduce((sum, p) => sum + p.total_score, 0);
   const totalAccountsCheckin = checkinProjects.reduce((sum, p) => sum + p.total_accounts, 0);
   const totalDoneCheckin = checkinProjects.reduce((sum, p) => sum + p.checked_in_today, 0);
+  const fourDRoadmap = nowMs > 0 ? getFourDLabsCountdownSummary(nowMs) : null;
 
   return (
     <div className="min-h-screen">
@@ -237,6 +246,17 @@ export default function ProjectsHubPage() {
                   <p className="mb-4 text-xs leading-relaxed text-zinc-400">
                     {proj.description || "Daily check-in & score tracker."}
                   </p>
+
+                  {proj.adapter === "4dlabs" && fourDRoadmap && (
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-black/70 px-3 py-1.5 font-[family-name:var(--font-mono)] text-[10px]">
+                      <span className="text-zinc-300">
+                        {fourDRoadmap.s1.ended ? "Season 1 Done" : `Season 1 · ${fourDRoadmap.s1.days}d left`}
+                      </span>
+                      <span className="text-white">
+                        {fourDRoadmap.token.ended ? "$4D Launch Window" : `$4D TGE · ${fourDRoadmap.token.days}d`}
+                      </span>
+                    </div>
+                  )}
 
                   <div className="mb-5 space-y-2">
                     <div className="flex items-center justify-between font-[family-name:var(--font-mono)] text-[11px]">
