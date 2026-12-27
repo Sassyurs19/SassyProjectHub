@@ -26,7 +26,7 @@ export default function MorePage() {
             <p className="mt-2 text-sm leading-relaxed text-zinc-400">Referral tools are temporarily unavailable.</p>
           </section>
         ) : (
-          <Link key={href} href={href}
+          <Link key={href} href={href} prefetch={false}
             className="group rounded-2xl border border-zinc-800 bg-zinc-950 p-6 transition hover:border-zinc-600 hover:bg-zinc-900 focus-visible:ring-2 focus-visible:ring-white">
             <div className="mb-6 flex items-center justify-between">
               <div className={`rounded-xl p-3 ${color}`}><Icon size={22} /></div>

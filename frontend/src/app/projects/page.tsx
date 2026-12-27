@@ -364,6 +364,7 @@ export default function ProjectsHubPage() {
                   ) : (
                     <Link
                       href={`/project?slug=${encodeURIComponent(proj.slug)}`}
+                      prefetch={false}
                       className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/80 px-4 py-2.5 text-sm font-medium text-white transition hover:border-zinc-600 hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-white"
                     >
                       Open Workspace

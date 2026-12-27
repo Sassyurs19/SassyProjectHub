@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { FreshnessGuard } from "@/components/FreshnessGuard";
 import { OpeningIntro } from "@/components/OpeningIntro";
 import { RenderHeroBackground } from "@/components/RenderHeroBackground";
 import "./globals.css";
@@ -20,6 +21,9 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <head>
+        <meta httpEquiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+        <meta httpEquiv="Pragma" content="no-cache" />
+        <meta httpEquiv="Expires" content="0" />
         <link rel="preload" as="image" href="/opening-intro-v3.webp" type="image/webp" />
         <link rel="preload" as="image" href="/loading-loop-v3.webp" type="image/webp" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -35,6 +39,7 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen bg-black text-white antialiased selection:bg-white selection:text-black">
+        <FreshnessGuard />
         <OpeningIntro />
         <RenderHeroBackground />
         <div className="hub-app-shell relative z-10 min-h-screen">{children}</div>

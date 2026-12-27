@@ -148,6 +148,7 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = await authHeaders();
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
+    cache: "no-store",
     headers: {
       ...headers,
       ...(init.headers || {}),
@@ -453,6 +454,7 @@ async function streamSsePost(
   const headers = await authHeaders();
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method: "POST",
+    cache: "no-store",
     headers: {
       ...headers,
       "Content-Type": "application/json",
