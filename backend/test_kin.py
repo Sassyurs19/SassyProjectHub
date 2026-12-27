@@ -29,47 +29,72 @@ class KinIdTests(TestCase):
 
     def test_auto_mint_6h_cycle_transitions(self):
         now = datetime.now(timezone.utc)
-        seven_hours_ago = (now - timedelta(hours=7)).isoformat()
+        eight_hours_ago = (now - timedelta(hours=8)).isoformat()
+        six_half_hours_ago = (now - timedelta(hours=6, minutes=30)).isoformat()
         two_hours_ago = (now - timedelta(hours=2)).isoformat()
 
         users = [
             # Idle & past 6h -> should start mining
-            {"uid": "u_start", "state": {"has_kin_session": True, "auto_mint_enabled": True, "is_miner_active": False, "last_mined_at": seven_hours_ago}},
-            # Mining & past 6h -> should share/stop mining
-            {"uid": "u_stop", "state": {"has_kin_session": True, "auto_mint_enabled": True, "is_miner_active": True, "last_mined_at": seven_hours_ago}},
+            {"uid": "u_start", "state": {"has_kin_session": True, "auto_mint_enabled": True, "is_miner_active": False, "last_mined_at": six_half_hours_ago}},
+            # Mining & past 7h -> should share/stop mining
+            {"uid": "u_stop", "state": {"has_kin_session": True, "auto_mint_enabled": True, "is_miner_active": True, "last_mined_at": eight_hours_ago}},
+            # Mining & 6.5h (< 7h stop threshold) -> should skip
+            {"uid": "u_hold", "state": {"has_kin_session": True, "auto_mint_enabled": True, "is_miner_active": True, "last_mined_at": six_half_hours_ago}},
             # Mining & only 2h elapsed -> should skip
             {"uid": "u_wait", "state": {"has_kin_session": True, "auto_mint_enabled": True, "is_miner_active": True, "last_mined_at": two_hours_ago}},
             # Token throws 401 -> failed gracefully without stopping batch
-            {"uid": "u_err", "state": {"has_kin_session": True, "auto_mint_enabled": True, "is_miner_active": False, "last_mined_at": seven_hours_ago}},
+            {"uid": "u_err", "state": {"has_kin_session": True, "auto_mint_enabled": True, "is_miner_active": False, "last_mined_at": eight_hours_ago}},
         ]
 
         def fake_start(tok):
             if tok == "tok-u_err":
                 raise kin.KinApiError("expired", status_code=401)
-            return {"ok": True}
+            return {"raw": {"ok": True}, "parsed": {"balance": 50.0, "mining_rate": 2.0}}
 
         with (
-            patch.object(main, "settings", SimpleNamespace(cron_secret="sec")),
+            patch.object(main, "settings", SimpleNamespace(cron_secret="sec", kin_oidc_client_id="", kin_oidc_client_secret="", kin_oidc_resource="")),
             patch.object(main, "list_linked_kin_users", return_value=users),
+            patch.object(main, "get_kin_state", return_value={}),
             patch.object(main, "get_decrypted_kin_token", side_effect=lambda uid: f"tok-{uid}"),
             patch.object(main, "update_kin_state") as upd,
             patch.object(main, "record_kin_history") as hist,
             patch.object(kin, "start_mining", side_effect=fake_start) as m_start,
-            patch.object(kin, "share_mining", return_value={"ok": True}) as m_share,
-            patch.object(kin, "get_stats", return_value={"balance": 42.0, "mining_rate": 1.5, "source": "/api/kind/stats"}),
+            patch.object(kin, "share_mining", return_value={"raw": {"ok": True}, "parsed": {"balance": 55.0}}) as m_share,
+            patch.object(kin, "get_stats", return_value={"balance": 55.0, "mining_rate": 2.0, "source": "/api/kind/stats"}),
         ):
             res = main.api_cron_kin_auto_mint(x_cron_secret="sec")
 
         self.assertEqual(res["started"], 1)
         self.assertEqual(res["stopped"], 1)
-        self.assertEqual(res["skipped"], 1)
+        self.assertEqual(res["skipped"], 2)
         self.assertEqual(res["failed"], 1)
         self.assertEqual(m_start.call_count, 2)
         self.assertEqual(m_share.call_count, 1)
         self.assertEqual(hist.call_count, 3)
-        # Ensure decrypted tokens never leak in API response
         self.assertNotIn("tok-u_start", str(res))
         self.assertTrue(upd.called)
+
+    def test_refresh_token_renewal_when_expiring(self):
+        expired_iso = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+        fake_state = {
+            "has_kin_session": True,
+            "has_kin_refresh_token": True,
+            "kin_token_expires_at": expired_iso,
+            "kin_account_label": "user@example.com",
+            "auto_mint_enabled": True,
+        }
+        with (
+            patch.object(main, "settings", SimpleNamespace(kin_oidc_client_id="cid123", kin_oidc_client_secret="", kin_oidc_resource="https://api.kinidentity.com")),
+            patch.object(main, "get_kin_state", return_value=fake_state),
+            patch.object(main, "get_decrypted_kin_token", return_value="old-access"),
+            patch.object(main, "get_decrypted_kin_refresh_token", return_value="old-refresh"),
+            patch.object(kin, "refresh_logto_token", return_value={"access_token": "new-access", "refresh_token": "new-refresh", "expires_at": "2099-01-01T00:00:00+00:00"}) as m_ref,
+            patch.object(main, "save_kin_session") as m_save,
+        ):
+            tok = main._refresh_or_get_kin_token("u1")
+        self.assertEqual(tok, "new-access")
+        m_ref.assert_called_once()
+        m_save.assert_called_once()
 
     def test_status_never_returns_encrypted_token(self):
         fake_state = {

@@ -40,6 +40,7 @@ from store import (
     delete_profile_private_key,
     get_analysis_overview,
     get_decrypted_key_for_buzz,
+    get_decrypted_kin_refresh_token,
     get_decrypted_kin_token,
     get_kin_state,
     get_project_workspace,
@@ -1554,8 +1555,56 @@ async def api_cron_reminders(
 
 class KinLinkSessionRequest(BaseModel):
     session_token: str = Field(min_length=4, max_length=4096)
+    refresh_token: str = ""
     auto_mint_enabled: bool = True
     account_label: str = ""
+
+
+class KinOidcExchangeRequest(BaseModel):
+    code: str = Field(min_length=4, max_length=4096)
+    code_verifier: str = Field(min_length=32, max_length=256)
+    redirect_uri: str = ""
+
+
+def _apply_parsed_kin_stats(updates: dict[str, Any], parsed: dict[str, Any] | None) -> None:
+    if not parsed:
+        return
+    if parsed.get("balance") is not None:
+        updates["current_balance"] = parsed["balance"]
+    if parsed.get("mining_rate") is not None:
+        updates["mining_rate_per_hr"] = parsed["mining_rate"]
+
+
+def _refresh_or_get_kin_token(uid: str) -> str:
+    """Return a valid Kin ID access token, refreshing via Logto if expiring soon."""
+    state = get_kin_state(uid)
+    token = get_decrypted_kin_token(uid)
+    if not token:
+        return ""
+    expires_at = str(state.get("kin_token_expires_at") or "")
+    if (
+        settings.kin_oidc_client_id
+        and state.get("has_kin_refresh_token")
+        and kin_adapter.is_token_expiring_soon(token, expires_at)
+    ):
+        refresh_tok = get_decrypted_kin_refresh_token(uid)
+        if refresh_tok:
+            refreshed = kin_adapter.refresh_logto_token(
+                refresh_token=refresh_tok,
+                client_id=settings.kin_oidc_client_id,
+                client_secret=settings.kin_oidc_client_secret,
+                resource=settings.kin_oidc_resource,
+            )
+            save_kin_session(
+                uid,
+                refreshed["access_token"],
+                account_label=str(state.get("kin_account_label") or "Linked Kin ID"),
+                auto_mint_enabled=bool(state.get("auto_mint_enabled", True)),
+                refresh_token=refreshed.get("refresh_token") or refresh_tok,
+                expires_at=refreshed.get("expires_at") or "",
+            )
+            return refreshed["access_token"]
+    return token
 
 
 def _build_kin_status_payload(state: dict[str, Any]) -> dict[str, Any]:
@@ -1565,6 +1614,8 @@ def _build_kin_status_payload(state: dict[str, Any]) -> dict[str, Any]:
     timing = kin_adapter.compute_cycle_timing(last_mined_at, is_mining)
     return {
         "linked": linked,
+        "hasRefreshToken": bool(state.get("has_kin_refresh_token")) if linked else False,
+        "tokenExpiresAt": str(state.get("kin_token_expires_at") or "") if linked else "",
         "isMining": is_mining,
         "balance": round(float(state.get("current_balance") or 0.0), 4),
         "miningRate": state.get("mining_rate_per_hr"),
@@ -1578,8 +1629,72 @@ def _build_kin_status_payload(state: dict[str, Any]) -> dict[str, Any]:
         "accountLabel": str(state.get("kin_account_label") or "") if linked else "",
         "lastSyncedAt": str(state.get("last_synced_at") or ""),
         "lastError": str(state.get("last_error") or ""),
-        "authProvider": "logto_session",
+        "authProvider": "logto_oidc" if settings.kin_oidc_client_id else "logto_session",
     }
+
+
+@app.get("/api/kin/oidc-config")
+def api_kin_oidc_config(
+    user: AuthUser = Depends(require_allowed_user),
+) -> dict[str, Any]:
+    return {
+        "enabled": bool(settings.kin_oidc_client_id),
+        "issuer": kin_adapter.LOGTO_ISSUER,
+        "authorizationEndpoint": kin_adapter.LOGTO_AUTH_ENDPOINT,
+        "discoveryUrl": kin_adapter.LOGTO_DISCOVERY_URL,
+        "clientId": settings.kin_oidc_client_id,
+        "redirectUri": settings.kin_oidc_redirect_uri,
+        "scopes": settings.kin_oidc_scopes,
+        "resource": settings.kin_oidc_resource,
+    }
+
+
+@app.post("/api/kin/oidc/exchange")
+def api_kin_oidc_exchange(
+    body: KinOidcExchangeRequest,
+    user: AuthUser = Depends(require_allowed_user),
+) -> dict[str, Any]:
+    if not settings.kin_oidc_client_id:
+        raise HTTPException(
+            status_code=503,
+            detail="KIN_OIDC_CLIENT_ID is not configured on the backend yet. Use manual session link meanwhile.",
+        )
+    touch_user_and_seed_defaults(user.uid, user.email, user.name)
+    redirect_uri = body.redirect_uri.strip() or settings.kin_oidc_redirect_uri
+    try:
+        tokens = kin_adapter.exchange_pkce_code(
+            code=body.code,
+            code_verifier=body.code_verifier,
+            redirect_uri=redirect_uri,
+            client_id=settings.kin_oidc_client_id,
+            client_secret=settings.kin_oidc_client_secret,
+            resource=settings.kin_oidc_resource,
+        )
+        sess = kin_adapter.get_session(tokens["access_token"])
+        label = sess.get("account_label") or user.email or "Linked Kin ID"
+        state = save_kin_session(
+            user.uid,
+            tokens["access_token"],
+            account_label=label,
+            auto_mint_enabled=True,
+            refresh_token=tokens.get("refresh_token", ""),
+            expires_at=tokens.get("expires_at", ""),
+        )
+    except kin_adapter.KinApiError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    try:
+        stats = kin_adapter.get_stats(tokens["access_token"])
+        updates: dict[str, Any] = {"last_synced_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+        _apply_parsed_kin_stats(updates, stats)
+        if stats.get("is_mining") is not None:
+            updates["is_miner_active"] = stats["is_mining"]
+        state = update_kin_state(user.uid, updates)
+    except kin_adapter.KinApiError:
+        pass
+    return _build_kin_status_payload(state)
 
 
 @app.post("/api/kin/link-session")
@@ -1604,6 +1719,8 @@ def api_kin_link_session(
             body.session_token,
             account_label=label,
             auto_mint_enabled=body.auto_mint_enabled,
+            refresh_token=body.refresh_token.strip(),
+            expires_at=kin_adapter.parse_jwt_exp_iso(body.session_token),
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1612,10 +1729,7 @@ def api_kin_link_session(
     try:
         stats = kin_adapter.get_stats(body.session_token)
         updates: dict[str, Any] = {"last_synced_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-        if stats.get("balance") is not None:
-            updates["current_balance"] = stats["balance"]
-        if stats.get("mining_rate") is not None:
-            updates["mining_rate_per_hr"] = stats["mining_rate"]
+        _apply_parsed_kin_stats(updates, stats)
         if stats.get("is_mining") is not None:
             updates["is_miner_active"] = stats["is_mining"]
         state = update_kin_state(user.uid, updates)
@@ -1642,16 +1756,13 @@ def api_kin_status(
     state = get_kin_state(user.uid)
     if refresh and state.get("has_kin_session"):
         try:
-            token = get_decrypted_kin_token(user.uid)
+            token = _refresh_or_get_kin_token(user.uid)
             stats = kin_adapter.get_stats(token)
             updates: dict[str, Any] = {
                 "last_synced_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "last_error": "",
             }
-            if stats.get("balance") is not None:
-                updates["current_balance"] = stats["balance"]
-            if stats.get("mining_rate") is not None:
-                updates["mining_rate_per_hr"] = stats["mining_rate"]
+            _apply_parsed_kin_stats(updates, stats)
             if stats.get("is_mining") is not None:
                 updates["is_miner_active"] = stats["is_mining"]
             state = update_kin_state(user.uid, updates)
@@ -1676,15 +1787,12 @@ def api_kin_balance(
             "syncedAt": "",
             "error": "Kin ID session not linked yet.",
         }
-    token = get_decrypted_kin_token(user.uid)
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     try:
+        token = _refresh_or_get_kin_token(user.uid)
         stats = kin_adapter.get_stats(token)
         updates: dict[str, Any] = {"last_synced_at": now_iso, "last_error": ""}
-        if stats.get("balance") is not None:
-            updates["current_balance"] = stats["balance"]
-        if stats.get("mining_rate") is not None:
-            updates["mining_rate_per_hr"] = stats["mining_rate"]
+        _apply_parsed_kin_stats(updates, stats)
         if stats.get("is_mining") is not None:
             updates["is_miner_active"] = stats["is_mining"]
         state = update_kin_state(user.uid, updates)
@@ -1715,16 +1823,15 @@ def api_kin_start_mining(
     user: AuthUser = Depends(require_allowed_user),
 ) -> dict[str, Any]:
     touch_user_and_seed_defaults(user.uid, user.email, user.name)
-    token = get_decrypted_kin_token(user.uid)
-    if not token:
-        raise HTTPException(status_code=400, detail="Link your Kin ID session token first.")
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     try:
-        kin_adapter.start_mining(token)
-        state = update_kin_state(
-            user.uid,
-            {"is_miner_active": True, "last_mined_at": now_iso, "last_error": ""},
-        )
+        token = _refresh_or_get_kin_token(user.uid)
+        if not token:
+            raise HTTPException(status_code=400, detail="Link your Kin ID session token first.")
+        resp = kin_adapter.start_mining(token)
+        updates: dict[str, Any] = {"is_miner_active": True, "last_mined_at": now_iso, "last_error": ""}
+        _apply_parsed_kin_stats(updates, resp.get("parsed"))
+        state = update_kin_state(user.uid, updates)
         record_kin_history(user.uid, "mining_start", "Success")
         return {"ok": True, "status": _build_kin_status_payload(state)}
     except kin_adapter.KinApiError as exc:
@@ -1738,18 +1845,16 @@ def api_kin_stop_mining(
     user: AuthUser = Depends(require_allowed_user),
 ) -> dict[str, Any]:
     touch_user_and_seed_defaults(user.uid, user.email, user.name)
-    token = get_decrypted_kin_token(user.uid)
-    if not token:
-        raise HTTPException(status_code=400, detail="Link your Kin ID session token first.")
     try:
-        kin_adapter.share_mining(token)
+        token = _refresh_or_get_kin_token(user.uid)
+        if not token:
+            raise HTTPException(status_code=400, detail="Link your Kin ID session token first.")
+        resp = kin_adapter.share_mining(token)
         updates: dict[str, Any] = {"is_miner_active": False, "last_error": ""}
+        _apply_parsed_kin_stats(updates, resp.get("parsed"))
         try:
             stats = kin_adapter.get_stats(token)
-            if stats.get("balance") is not None:
-                updates["current_balance"] = stats["balance"]
-            if stats.get("mining_rate") is not None:
-                updates["mining_rate_per_hr"] = stats["mining_rate"]
+            _apply_parsed_kin_stats(updates, stats)
         except kin_adapter.KinApiError:
             pass
         state = update_kin_state(user.uid, updates)
@@ -1766,16 +1871,15 @@ def api_kin_checkin(
     user: AuthUser = Depends(require_allowed_user),
 ) -> dict[str, Any]:
     touch_user_and_seed_defaults(user.uid, user.email, user.name)
-    token = get_decrypted_kin_token(user.uid)
-    if not token:
-        raise HTTPException(status_code=400, detail="Link your Kin ID session token first.")
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     try:
-        kin_adapter.checkin(token)
-        state = update_kin_state(
-            user.uid,
-            {"last_checkin_at": now_iso, "last_error": ""},
-        )
+        token = _refresh_or_get_kin_token(user.uid)
+        if not token:
+            raise HTTPException(status_code=400, detail="Link your Kin ID session token first.")
+        resp = kin_adapter.checkin(token)
+        updates: dict[str, Any] = {"last_checkin_at": now_iso, "last_error": ""}
+        _apply_parsed_kin_stats(updates, resp.get("parsed"))
+        state = update_kin_state(user.uid, updates)
         record_kin_history(user.uid, "checkin", "Success")
         return {"ok": True, "status": _build_kin_status_payload(state)}
     except kin_adapter.KinApiError as exc:
@@ -1788,7 +1892,7 @@ def api_kin_checkin(
 def api_cron_kin_auto_mint(
     x_cron_secret: str | None = Header(default=None),
 ) -> dict[str, Any]:
-    """Hourly cron handler driving the 6-hour Kin ID mining start/share loop."""
+    """Hourly cron handler driving the 6-hour start / 7-hour share Kin ID loop."""
     if not settings.cron_secret or x_cron_secret != settings.cron_secret:
         raise HTTPException(status_code=401, detail="Invalid X-Cron-Secret.")
 
@@ -1813,32 +1917,33 @@ def api_cron_kin_auto_mint(
             continue
 
         try:
-            token = get_decrypted_kin_token(uid)
+            token = _refresh_or_get_kin_token(uid)
             if not token:
                 skipped += 1
                 continue
 
             if not is_mining:
-                kin_adapter.start_mining(token)
-                update_kin_state(
-                    uid,
-                    {"is_miner_active": True, "last_mined_at": now_iso, "last_error": ""},
-                )
+                resp = kin_adapter.start_mining(token)
+                updates: dict[str, Any] = {
+                    "is_miner_active": True,
+                    "last_mined_at": now_iso,
+                    "last_error": "",
+                }
+                _apply_parsed_kin_stats(updates, resp.get("parsed"))
+                update_kin_state(uid, updates)
                 record_kin_history(uid, "auto_mining_start", "Success")
                 started += 1
             else:
-                kin_adapter.share_mining(token)
-                updates: dict[str, Any] = {
+                resp = kin_adapter.share_mining(token)
+                updates = {
                     "is_miner_active": False,
                     "last_synced_at": now_iso,
                     "last_error": "",
                 }
+                _apply_parsed_kin_stats(updates, resp.get("parsed"))
                 try:
                     stats = kin_adapter.get_stats(token)
-                    if stats.get("balance") is not None:
-                        updates["current_balance"] = stats["balance"]
-                    if stats.get("mining_rate") is not None:
-                        updates["mining_rate_per_hr"] = stats["mining_rate"]
+                    _apply_parsed_kin_stats(updates, stats)
                 except kin_adapter.KinApiError:
                     pass
                 update_kin_state(uid, updates)

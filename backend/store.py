@@ -1716,11 +1716,22 @@ def get_decrypted_kin_token(uid: str) -> str:
     return decrypt_secret(get_settings().master_encryption_key, uid, enc)
 
 
+def get_decrypted_kin_refresh_token(uid: str) -> str:
+    state = get_kin_state(uid)
+    enc = state.get("encrypted_kin_refresh_token") or ""
+    if not enc:
+        return ""
+    return decrypt_secret(get_settings().master_encryption_key, uid, enc)
+
+
 def save_kin_session(
     uid: str,
     raw_token: str,
     account_label: str = "",
     auto_mint_enabled: bool = True,
+    *,
+    refresh_token: str = "",
+    expires_at: str = "",
 ) -> dict[str, Any]:
     token = (raw_token or "").strip()
     if not token:
@@ -1731,14 +1742,18 @@ def save_kin_session(
     encrypted = encrypt_secret(secret, uid, token)
     db = get_firestore_client()
     ref = _kin_state_ref(db, uid)
-    updates = {
+    updates: dict[str, Any] = {
         "encrypted_kin_session_token": encrypted,
         "has_kin_session": True,
         "kin_account_label": account_label or "Linked Kin ID",
         "auto_mint_enabled": bool(auto_mint_enabled),
+        "kin_token_expires_at": expires_at or "",
         "last_error": "",
         "updated_at": _utc_iso(),
     }
+    if refresh_token and refresh_token.strip():
+        updates["encrypted_kin_refresh_token"] = encrypt_secret(secret, uid, refresh_token.strip())
+        updates["has_kin_refresh_token"] = True
     ref.set(updates, merge=True)
     return ref.get().to_dict() or updates
 
@@ -1748,7 +1763,10 @@ def clear_kin_session(uid: str) -> None:
     _kin_state_ref(db, uid).set(
         {
             "encrypted_kin_session_token": "",
+            "encrypted_kin_refresh_token": "",
             "has_kin_session": False,
+            "has_kin_refresh_token": False,
+            "kin_token_expires_at": "",
             "is_miner_active": False,
             "auto_mint_enabled": False,
             "last_error": "",

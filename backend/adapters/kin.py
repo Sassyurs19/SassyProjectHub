@@ -5,14 +5,24 @@ Better-Auth-style session endpoints (`/api/auth/get-session`) and protected
 `/api/kind/*` endpoints accepting a Bearer token or session cookie.
 """
 
+import base64
 from datetime import datetime, timezone
+import json
 from typing import Any
 
 import httpx
 
 KIN_BASE_URL = "https://api.kinidentity.com"
+LOGTO_ISSUER = "https://auth.kinidentity.com/oidc"
+LOGTO_AUTH_ENDPOINT = f"{LOGTO_ISSUER}/auth"
+LOGTO_TOKEN_ENDPOINT = f"{LOGTO_ISSUER}/token"
+LOGTO_USERINFO_ENDPOINT = f"{LOGTO_ISSUER}/me"
+LOGTO_DISCOVERY_URL = f"{LOGTO_ISSUER}/.well-known/openid-configuration"
+
 MINING_CYCLE_HOURS = 6
+MINING_STOP_HOURS = 7
 MINING_CYCLE_SECONDS = MINING_CYCLE_HOURS * 3600
+MINING_STOP_SECONDS = MINING_STOP_HOURS * 3600
 
 SESSION_PATH = "/api/auth/get-session"
 CHECKIN_PATH = "/api/kind/checkin"
@@ -190,28 +200,157 @@ def get_stats(session_token: str) -> dict[str, Any]:
 
 
 def checkin(session_token: str) -> dict[str, Any]:
-    """Call POST /api/kind/checkin."""
-    return _request("POST", CHECKIN_PATH, session_token, json_body={})
+    """Call POST /api/kind/checkin and also return inferred balance/rate fields if present."""
+    raw = _request("POST", CHECKIN_PATH, session_token, json_body={})
+    return {"raw": raw, "parsed": parse_kin_stats(raw)}
 
 
 def start_mining(session_token: str) -> dict[str, Any]:
-    """Call POST /api/kind/mining/start."""
-    return _request("POST", MINING_START_PATH, session_token, json_body={})
+    """Call POST /api/kind/mining/start and also return inferred balance/rate fields if present."""
+    raw = _request("POST", MINING_START_PATH, session_token, json_body={})
+    return {"raw": raw, "parsed": parse_kin_stats(raw)}
 
 
 def share_mining(session_token: str) -> dict[str, Any]:
     """Call POST /api/kind/mining/share (end/claim 6-hour mining cycle)."""
-    return _request("POST", MINING_SHARE_PATH, session_token, json_body={})
+    raw = _request("POST", MINING_SHARE_PATH, session_token, json_body={})
+    return {"raw": raw, "parsed": parse_kin_stats(raw)}
+
+
+def parse_jwt_exp_iso(token: str) -> str:
+    """Decode JWT exp claim without signature verification to schedule proactive refreshes."""
+    raw = (token or "").strip()
+    if raw.lower().startswith("bearer "):
+        raw = raw[7:].strip()
+    parts = raw.split(".")
+    if len(parts) != 3:
+        return ""
+    try:
+        padded = parts[1] + "=" * (-len(parts[1]) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
+        exp = claims.get("exp")
+        if exp is None:
+            return ""
+        return datetime.fromtimestamp(float(exp), tz=timezone.utc).isoformat()
+    except Exception:
+        return ""
+
+
+def is_token_expiring_soon(token: str, expires_at_iso: str = "", skew_seconds: int = 120) -> bool:
+    """Return True if token expiry is known and within skew_seconds of now."""
+    target_iso = expires_at_iso or parse_jwt_exp_iso(token)
+    if not target_iso:
+        return False
+    try:
+        exp_dt = datetime.fromisoformat(target_iso.replace("Z", "+00:00"))
+        if exp_dt.tzinfo is None:
+            exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+        return (exp_dt - datetime.now(timezone.utc)).total_seconds() <= skew_seconds
+    except ValueError:
+        return False
+
+
+def _token_request(form_data: dict[str, str]) -> dict[str, Any]:
+    try:
+        with httpx.Client(timeout=15.0) as client:
+            resp = client.post(
+                LOGTO_TOKEN_ENDPOINT,
+                headers={"Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded"},
+                data=form_data,
+            )
+    except httpx.HTTPError as exc:
+        raise KinApiError(f"Network error contacting Logto token endpoint: {exc}") from exc
+
+    if resp.status_code >= 400:
+        detail = ""
+        try:
+            body = resp.json()
+            if isinstance(body, dict):
+                detail = str(body.get("error_description") or body.get("error") or "")
+        except Exception:
+            detail = (resp.text or "")[:160]
+        raise KinApiError(
+            f"Logto token error (HTTP {resp.status_code}){': ' + detail if detail else ''}",
+            status_code=resp.status_code,
+        )
+
+    data = resp.json()
+    access_token = str(data.get("access_token") or "")
+    if not access_token:
+        raise KinApiError("Logto token response did not include an access_token.")
+    expires_in = data.get("expires_in")
+    expires_at = ""
+    if expires_in is not None:
+        try:
+            expires_at = datetime.fromtimestamp(
+                datetime.now(timezone.utc).timestamp() + float(expires_in), tz=timezone.utc
+            ).isoformat()
+        except (TypeError, ValueError):
+            expires_at = ""
+    if not expires_at:
+        expires_at = parse_jwt_exp_iso(access_token)
+    return {
+        "access_token": access_token,
+        "refresh_token": str(data.get("refresh_token") or ""),
+        "id_token": str(data.get("id_token") or ""),
+        "expires_at": expires_at,
+    }
+
+
+def exchange_pkce_code(
+    *,
+    code: str,
+    code_verifier: str,
+    redirect_uri: str,
+    client_id: str,
+    client_secret: str = "",
+    resource: str = "",
+) -> dict[str, Any]:
+    """Exchange a Logto OIDC PKCE authorization code for access + refresh tokens."""
+    form = {
+        "grant_type": "authorization_code",
+        "code": code.strip(),
+        "code_verifier": code_verifier.strip(),
+        "redirect_uri": redirect_uri.strip(),
+        "client_id": client_id.strip(),
+    }
+    if client_secret:
+        form["client_secret"] = client_secret.strip()
+    if resource:
+        form["resource"] = resource.strip()
+    return _token_request(form)
+
+
+def refresh_logto_token(
+    *,
+    refresh_token: str,
+    client_id: str,
+    client_secret: str = "",
+    resource: str = "",
+) -> dict[str, Any]:
+    """Refresh an expired Logto access token using the stored refresh token."""
+    form = {
+        "grant_type": "refresh_token",
+        "refresh_token": refresh_token.strip(),
+        "client_id": client_id.strip(),
+    }
+    if client_secret:
+        form["client_secret"] = client_secret.strip()
+    if resource:
+        form["resource"] = resource.strip()
+    return _token_request(form)
 
 
 def compute_cycle_timing(last_mined_at: str, is_mining: bool) -> dict[str, Any]:
-    """Compute next check-in/mint ISO timestamp and remaining seconds for a 6h cycle."""
+    """Compute next start (6h) or stop/share (7h) timestamp & remaining seconds."""
+    threshold_hours = MINING_STOP_HOURS if is_mining else MINING_CYCLE_HOURS
+    threshold_seconds = threshold_hours * 3600
     if not last_mined_at:
         return {
             "next_check_in": "",
             "next_mint_in_seconds": 0,
             "cycle_ready": True,
-            "cycle_hours": MINING_CYCLE_HOURS,
+            "cycle_hours": threshold_hours,
         }
     try:
         dt = datetime.fromisoformat(last_mined_at.replace("Z", "+00:00"))
@@ -222,15 +361,15 @@ def compute_cycle_timing(last_mined_at: str, is_mining: bool) -> dict[str, Any]:
             "next_check_in": "",
             "next_mint_in_seconds": 0,
             "cycle_ready": True,
-            "cycle_hours": MINING_CYCLE_HOURS,
+            "cycle_hours": threshold_hours,
         }
     now = datetime.now(timezone.utc)
     elapsed = (now - dt).total_seconds()
-    remaining = max(0, int(MINING_CYCLE_SECONDS - elapsed))
-    target_ts = datetime.fromtimestamp(dt.timestamp() + MINING_CYCLE_SECONDS, tz=timezone.utc)
+    remaining = max(0, int(threshold_seconds - elapsed))
+    target_ts = datetime.fromtimestamp(dt.timestamp() + threshold_seconds, tz=timezone.utc)
     return {
         "next_check_in": target_ts.isoformat(),
         "next_mint_in_seconds": remaining,
         "cycle_ready": remaining == 0,
-        "cycle_hours": MINING_CYCLE_HOURS,
+        "cycle_hours": threshold_hours,
     }

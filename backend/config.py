@@ -42,6 +42,20 @@ class Settings:
             ).split(",")
             if u.strip()
         ]
+        self.kin_oidc_client_id: str = os.getenv("KIN_OIDC_CLIENT_ID", "").strip()
+        self.kin_oidc_client_secret: str = os.getenv("KIN_OIDC_CLIENT_SECRET", "").strip()
+        self.kin_oidc_redirect_uri: str = os.getenv(
+            "KIN_OIDC_REDIRECT_URI",
+            "https://sassyprojecthub.web.app/project?slug=kin-id",
+        ).strip()
+        self.kin_oidc_scopes: str = os.getenv(
+            "KIN_OIDC_SCOPES",
+            "openid profile email offline_access",
+        ).strip()
+        self.kin_oidc_resource: str = os.getenv(
+            "KIN_OIDC_RESOURCE",
+            "https://api.kinidentity.com",
+        ).strip()
 
 
 @lru_cache(maxsize=1)

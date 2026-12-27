@@ -763,6 +763,8 @@ export function fetchWalletBalances(slug?: string, refresh = false) {
 
 export interface KinStatusResponse {
   linked: boolean;
+  hasRefreshToken?: boolean;
+  tokenExpiresAt?: string;
   isMining: boolean;
   balance: number;
   miningRate: number | null;
@@ -777,6 +779,17 @@ export interface KinStatusResponse {
   lastSyncedAt: string;
   lastError: string;
   authProvider: string;
+}
+
+export interface KinOidcConfigResponse {
+  enabled: boolean;
+  issuer: string;
+  authorizationEndpoint: string;
+  discoveryUrl: string;
+  clientId: string;
+  redirectUri: string;
+  scopes: string;
+  resource: string;
 }
 
 export interface KinBalanceResponse {
@@ -797,8 +810,25 @@ export function fetchKinBalance() {
   return apiFetch<KinBalanceResponse>("/api/kin/balance");
 }
 
+export function fetchKinOidcConfig() {
+  return apiFetch<KinOidcConfigResponse>("/api/kin/oidc-config");
+}
+
+export function exchangeKinPkceCode(payload: {
+  code: string;
+  code_verifier: string;
+  redirect_uri?: string;
+}) {
+  return apiFetch<KinStatusResponse>("/api/kin/oidc/exchange", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
 export function linkKinSession(payload: {
   session_token: string;
+  refresh_token?: string;
   account_label?: string;
   auto_mint_enabled?: boolean;
 }) {
