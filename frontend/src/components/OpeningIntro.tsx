@@ -19,7 +19,7 @@ export function OpeningIntro() {
       // ignore storage errors
     }
     setPhase("fading");
-    window.setTimeout(() => setPhase("hidden"), 320);
+    window.setTimeout(() => setPhase("hidden"), 420);
   }, []);
 
   useEffect(() => {
@@ -35,7 +35,7 @@ export function OpeningIntro() {
     }
 
     setPhase("playing");
-    const fallback = window.setTimeout(finish, 2600);
+    const fallback = window.setTimeout(finish, 2900);
     return () => window.clearTimeout(fallback);
   }, [finish]);
 
@@ -55,13 +55,17 @@ export function OpeningIntro() {
   return (
     <div
       aria-hidden="true"
-      className={`${LOADER_OVERLAY_CLASS} z-[100] transition-opacity duration-300 ${
+      className={`${LOADER_OVERLAY_CLASS} z-[100] bg-black transition-opacity duration-500 ${
         phase === "fading" ? "opacity-0" : "opacity-100"
       }`}
     >
+      {/* Match the exact website dot-matrix theme & ambient glow */}
+      <div className="bg-nothing-dots pointer-events-none absolute inset-0 opacity-65" />
+      <div className="pointer-events-none absolute -top-48 left-1/2 h-[460px] w-[900px] -translate-x-1/2 rounded-full bg-zinc-400/[0.04] blur-3xl" />
+
       <video
         ref={videoRef}
-        src="/opening-intro.mp4"
+        src="/opening-intro-v2.mp4"
         autoPlay
         muted
         playsInline
