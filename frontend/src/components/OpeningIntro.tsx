@@ -4,23 +4,35 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { LOADER_MEDIA_CLASS, LOADER_OVERLAY_CLASS } from "./LoadingScreen";
 
 const INTRO_SESSION_KEY = "hub_opening_intro_seen";
+const INTRO_DURATION_MS = 2150;
 
 export function OpeningIntro() {
   const [phase, setPhase] = useState<"hidden" | "playing" | "fading">("hidden");
   const finishedRef = useRef(false);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const hideTimerRef = useRef<number | null>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   const finish = useCallback(() => {
     if (finishedRef.current) return;
     finishedRef.current = true;
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
     try {
       sessionStorage.setItem(INTRO_SESSION_KEY, "1");
     } catch {
       // ignore storage errors
     }
     setPhase("fading");
-    window.setTimeout(() => setPhase("hidden"), 420);
+    hideTimerRef.current = window.setTimeout(() => setPhase("hidden"), 500);
   }, []);
+
+  const startFinishTimer = useCallback(() => {
+    if (finishedRef.current || timerRef.current !== null) return;
+    timerRef.current = window.setTimeout(finish, INTRO_DURATION_MS);
+  }, [finish]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -35,20 +47,20 @@ export function OpeningIntro() {
     }
 
     setPhase("playing");
-    const fallback = window.setTimeout(finish, 2900);
-    return () => window.clearTimeout(fallback);
+    const fallback = window.setTimeout(finish, 3400);
+    return () => {
+      window.clearTimeout(fallback);
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current);
+    };
   }, [finish]);
 
   useEffect(() => {
-    if (phase !== "playing" || !videoRef.current) return;
-    const vid = videoRef.current;
-    vid.muted = true;
-    vid.volume = 0;
-    const p = vid.play();
-    if (p && typeof p.catch === "function") {
-      p.catch(finish);
+    if (phase !== "playing" || !imgRef.current) return;
+    if (imgRef.current.complete && imgRef.current.naturalWidth > 0) {
+      startFinishTimer();
     }
-  }, [phase, finish]);
+  }, [phase, startFinishTimer]);
 
   if (phase === "hidden") return null;
 
@@ -63,16 +75,12 @@ export function OpeningIntro() {
       <div className="bg-nothing-dots pointer-events-none absolute inset-0 opacity-65" />
       <div className="pointer-events-none absolute -top-48 left-1/2 h-[460px] w-[900px] -translate-x-1/2 rounded-full bg-zinc-400/[0.04] blur-3xl" />
 
-      <video
-        ref={videoRef}
-        src="/opening-intro-v2.mp4"
-        autoPlay
-        muted
-        playsInline
-        preload="auto"
-        controls={false}
-        disablePictureInPicture
-        onEnded={finish}
+      <img
+        ref={imgRef}
+        src="/opening-intro-v3.webp"
+        alt=""
+        draggable={false}
+        onLoad={startFinishTimer}
         onError={finish}
         className={LOADER_MEDIA_CLASS}
       />
