@@ -4,7 +4,17 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
-import { ArrowRight, Ban, Plus, X, Zap } from "lucide-react";
+import {
+  ArrowUpRight,
+  Ban,
+  CheckCircle2,
+  Coins,
+  Cpu,
+  Plus,
+  Sparkles,
+  X,
+  Zap,
+} from "lucide-react";
 
 import { getFourDLabsCountdownSummary } from "@/components/FourDLabsRoadmap";
 import { LoadingScreen } from "@/components/LoadingScreen";
@@ -117,38 +127,49 @@ export default function ProjectsHubPage() {
     <div className="min-h-screen">
       <Navbar user={user} />
 
-      <main className="mx-auto max-w-6xl px-4 pt-6 pb-24 sm:px-6 md:py-7">
-        {/* Header */}
-        <div className="mb-5 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-xl font-bold tracking-tight text-white">Projects</h1>
-            <p className="text-xs text-zinc-400">
-              Select a project to manage Chrome profiles, encrypted keys, and automated runs.
+      <main className="mx-auto max-w-5xl px-4 pb-28 pt-8 sm:px-8 sm:pt-12">
+        {/* Clean Header matching /more */}
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-semibold tracking-tight text-white">Projects</h1>
+            <p className="mt-1.5 text-sm text-zinc-400">
+              Manage workspaces, profiles, and automated daily runs.
             </p>
           </div>
 
           <button
             onClick={() => setShowAddModal(true)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200"
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-medium text-black transition hover:bg-zinc-200 focus-visible:ring-2 focus-visible:ring-white"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-4 w-4" />
             Add Project
           </button>
         </div>
 
-        {/* Sleek Unified Hairline Strip (No Project Collisions) */}
-        <div className="mb-6 grid grid-cols-2 gap-[1px] overflow-hidden rounded-xl border border-zinc-800/60 bg-zinc-900/60 backdrop-blur-sm sm:grid-cols-4">
-          <SummaryCell
+        {/* Clean Spacious Overview Cards */}
+        <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <StatCard
+            icon={<CheckCircle2 size={18} />}
+            iconTone="bg-emerald-400/10 text-emerald-300"
             label="4DLabs Today"
             value={`${totalDoneCheckin} / ${totalAccountsCheckin}`}
           />
-          <SummaryCell label="4DLabs Score" value={`${totalScoreAll} pts`} />
-          <SummaryCell
-            label="Kin ID Balance"
+          <StatCard
+            icon={<Sparkles size={18} />}
+            iconTone="bg-amber-400/10 text-amber-300"
+            label="4DLabs Score"
+            value={`${totalScoreAll.toLocaleString()} pts`}
+          />
+          <StatCard
+            icon={<Coins size={18} />}
+            iconTone="bg-sky-400/10 text-sky-300"
+            label="Kin Balance"
             value={`${Number(kinProject?.kin_balance || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} KIN`}
           />
-          <SummaryCell
-            label="Kin ID Miner"
+          <StatCard
+            icon={<Cpu size={18} />}
+            iconTone="bg-violet-400/10 text-violet-300"
+            label="Kin Miner"
             value={
               !kinProject?.kin_linked
                 ? "Unlinked"
@@ -160,27 +181,27 @@ export default function ProjectsHubPage() {
         </div>
 
         {buzzStatus && (
-          <div className="mb-5 flex items-center justify-between rounded-xl border border-zinc-800/60 bg-[#050505]/90 px-4 py-2.5 font-[family-name:var(--font-mono)] text-xs text-white">
-            <span>{buzzStatus}</span>
+          <div className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/90 px-5 py-3.5 text-sm text-zinc-100 backdrop-blur-sm">
+            <span className="min-w-0 truncate">{buzzStatus}</span>
             {!buzzingSlug && (
               <button
                 onClick={() => setBuzzStatus(null)}
-                className="text-[10px] text-zinc-500 hover:text-white"
+                className="shrink-0 text-xs text-zinc-400 transition hover:text-white"
               >
-                CLEAR
+                Clear
               </button>
             )}
           </div>
         )}
 
         {error && (
-          <div className="mb-5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-300">
+          <div className="mb-6 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-5 py-3.5 text-sm text-rose-300">
             {error}
           </div>
         )}
 
-        {/* Balanced Projects Grid */}
-        <div className="grid gap-4 md:grid-cols-2">
+        {/* Balanced /more-style 2-Column Project Cards */}
+        <div className="grid gap-4 sm:grid-cols-2">
           {projects.map((proj) => {
             const pct =
               proj.total_accounts > 0
@@ -188,81 +209,110 @@ export default function ProjectsHubPage() {
                 : 0;
             const isTitanX = proj.adapter === "titanx" || proj.slug === "titanx";
             const isKin = proj.adapter === "kin" || proj.slug === "kin-id";
+            const is4D = proj.adapter === "4dlabs";
+
+            const badge = isKin ? (
+              <span
+                className={`rounded-full px-3 py-1 text-xs font-medium ${
+                  !proj.kin_linked
+                    ? "bg-zinc-800 text-zinc-300"
+                    : proj.kin_is_mining
+                      ? "bg-emerald-400/10 text-emerald-300"
+                      : "bg-amber-400/10 text-amber-300"
+                }`}
+              >
+                {!proj.kin_linked ? "Setup needed" : proj.kin_is_mining ? "Mining" : "Idle"}
+              </span>
+            ) : isTitanX ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-800 px-3 py-1 text-xs font-medium text-zinc-400">
+                <Ban className="h-3 w-3" />
+                Unavailable
+              </span>
+            ) : proj.total_accounts > 0 && !proj.pending_today ? (
+              <span className="rounded-full bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">
+                Complete
+              </span>
+            ) : (
+              <ArrowUpRight
+                className="text-zinc-500 transition group-hover:text-white"
+                size={20}
+              />
+            );
+
+            const logoBg = isKin
+              ? "bg-sky-400/10"
+              : is4D
+                ? "bg-emerald-400/10"
+                : isTitanX
+                  ? "bg-zinc-900"
+                  : "bg-violet-400/10";
+
             return (
-              <div
+              <section
                 key={proj.slug}
-                className={`flex flex-col justify-between rounded-2xl border border-zinc-800/60 bg-[#050505]/85 p-5 backdrop-blur-sm transition ${
-                  isTitanX ? "opacity-75" : "hover:border-zinc-700/80"
+                aria-disabled={isTitanX || undefined}
+                className={`group flex flex-col justify-between rounded-2xl border border-zinc-800 bg-zinc-950/90 p-6 backdrop-blur-sm transition ${
+                  isTitanX
+                    ? "opacity-75"
+                    : "hover:border-zinc-600 hover:bg-zinc-900/75"
                 }`}
               >
                 <div>
-                  <div className="mb-3 flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800/60 bg-black p-1.5">
-                        <ProjectLogo
-                          slug={proj.slug}
-                          adapter={proj.adapter}
-                          name={proj.name}
-                        />
-                      </div>
-                      <div>
-                        <h2 className="text-base font-semibold text-white">{proj.name}</h2>
-                        <span className="font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">
-                          {proj.chain} ·{" "}
-                          {isKin
-                            ? "6h Auto-Mint"
-                            : isTitanX
-                              ? `${proj.logged_in_count || 0}/${proj.total_accounts} Sessions`
-                              : proj.default_region}
-                        </span>
-                      </div>
+                  <div className="mb-5 flex items-start justify-between gap-3">
+                    <div
+                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl p-2.5 ${logoBg}`}
+                    >
+                      <ProjectLogo
+                        slug={proj.slug}
+                        adapter={proj.adapter}
+                        name={proj.name}
+                      />
                     </div>
-
-                    {isKin ? (
-                      <span
-                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold uppercase tracking-wider ${
-                          !proj.kin_linked
-                            ? "border-zinc-700 bg-zinc-900 text-zinc-400"
-                            : proj.kin_is_mining
-                              ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
-                              : "border-amber-500/30 bg-amber-500/10 text-amber-300"
-                        }`}
-                      >
-                        {!proj.kin_linked ? "Setup Needed" : proj.kin_is_mining ? "Mining" : "Idle"}
-                      </span>
-                    ) : isTitanX ? (
-                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-700/80 bg-zinc-900/90 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                        <Ban className="h-3 w-3" />
-                        Unavailable
-                      </span>
-                    ) : (
-                      proj.total_accounts > 0 &&
-                      !proj.pending_today && (
-                        <span className="text-xs text-emerald-300">Complete</span>
-                      )
-                    )}
+                    <div className="shrink-0">{badge}</div>
                   </div>
 
-                  <p className="mb-4 text-xs leading-relaxed text-zinc-400">
-                    {proj.description || "Daily check-in & score tracker."}
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h2
+                      className={`text-xl font-semibold tracking-tight ${
+                        isTitanX ? "text-zinc-300" : "text-white"
+                      }`}
+                    >
+                      {proj.name}
+                    </h2>
+                    <span className="text-xs text-zinc-500">
+                      {proj.chain} ·{" "}
+                      {isKin
+                        ? "6h Auto-Mint"
+                        : isTitanX
+                          ? `${proj.logged_in_count || 0}/${proj.total_accounts} sessions`
+                          : proj.default_region}
+                    </span>
+                  </div>
+
+                  <p className="mt-2 text-sm leading-relaxed text-zinc-400">
+                    {proj.description || "Daily check-in and score tracker."}
                   </p>
 
-                  {proj.adapter === "4dlabs" && fourDRoadmap && (
-                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-black/70 px-3 py-1.5 font-[family-name:var(--font-mono)] text-[10px]">
-                      <span className="text-zinc-300">
-                        {fourDRoadmap.s1.ended ? "Season 1 Done" : `Season 1 · ${fourDRoadmap.s1.days}d left`}
+                  {is4D && fourDRoadmap && (
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <span className="rounded-full bg-zinc-900 px-3 py-1 text-xs text-zinc-300">
+                        {fourDRoadmap.s1.ended
+                          ? "Season 1 done"
+                          : `Season 1 · ${fourDRoadmap.s1.days}d left`}
                       </span>
-                      <span className="text-white">
-                        {fourDRoadmap.token.ended ? "$4D Launch Window" : `$4D TGE · ${fourDRoadmap.token.days}d`}
+                      <span className="rounded-full bg-amber-400/10 px-3 py-1 text-xs text-amber-300">
+                        {fourDRoadmap.token.ended
+                          ? "$4D launch window"
+                          : `$4D TGE · ${fourDRoadmap.token.days}d`}
                       </span>
                     </div>
                   )}
 
-                  <div className="mb-5 space-y-2">
-                    <div className="flex items-center justify-between font-[family-name:var(--font-mono)] text-[11px]">
+                  <div className="mt-5 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
                       <span className="text-zinc-400">
-                        {isKin ? "Session: " : isTitanX ? "Traded today: " : "Check-ins: "}
-                        <strong className="text-white">
+                        {isKin ? "Session " : isTitanX ? "Traded today " : "Check-ins "}
+                        <strong className="font-medium text-white">
                           {isKin
                             ? proj.kin_linked
                               ? "Linked"
@@ -271,72 +321,98 @@ export default function ProjectsHubPage() {
                         </strong>
                       </span>
                       <span className="text-zinc-400">
-                        {isKin ? "Balance: " : isTitanX ? "Vol / Pts: " : "Score: "}
-                        <strong className="text-white">
+                        {isKin ? "Balance " : isTitanX ? "Volume " : "Score "}
+                        <strong className="font-medium text-white">
                           {isKin
                             ? `${Number(proj.kin_balance || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} KIN`
                             : isTitanX
-                              ? `$${Number(proj.total_volume || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} · ${proj.total_score} pts`
-                              : `${proj.total_score} pts`}
+                              ? `$${Number(proj.total_volume || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
+                              : `${proj.total_score.toLocaleString()} pts`}
                         </strong>
                       </span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-zinc-900">
                       <div
-                        className="h-full rounded-full bg-white transition-all"
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          isKin
+                            ? proj.kin_is_mining
+                              ? "bg-emerald-400"
+                              : "bg-sky-400/80"
+                            : "bg-white"
+                        }`}
                         style={{
-                          width: `${isKin ? (proj.kin_is_mining ? 100 : proj.kin_linked ? 35 : 0) : pct}%`,
+                          width: `${
+                            isKin
+                              ? proj.kin_is_mining
+                                ? 100
+                                : proj.kin_linked
+                                  ? 35
+                                  : 0
+                              : pct
+                          }%`,
                         }}
                       />
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="mt-6 flex items-center gap-2.5">
                   {isTitanX ? (
                     <button
                       type="button"
                       disabled
                       aria-disabled="true"
-                      className="inline-flex flex-1 cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-zinc-800/70 bg-zinc-900/50 px-3 py-2 text-xs font-medium text-zinc-500"
+                      className="inline-flex flex-1 cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-zinc-900/70 px-4 py-2.5 text-sm font-medium text-zinc-500"
                     >
-                      <Ban className="h-3.5 w-3.5" />
+                      <Ban className="h-4 w-4" />
                       Unavailable
                     </button>
                   ) : (
                     <Link
                       href={`/project?slug=${encodeURIComponent(proj.slug)}`}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-800/60 bg-white/[0.03] px-3 py-2 text-xs font-medium text-white transition hover:border-zinc-700 hover:bg-zinc-900/80"
+                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/80 px-4 py-2.5 text-sm font-medium text-white transition hover:border-zinc-600 hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-white"
                     >
-                      Open Workspace <ArrowRight className="h-3.5 w-3.5" />
+                      Open Workspace
+                      <ArrowUpRight className="h-4 w-4 text-zinc-400 transition group-hover:text-white" />
                     </Link>
                   )}
-                  {proj.adapter === "4dlabs" && (
+
+                  {is4D && (
                     <button
                       onClick={() => handleQuickBuzz(proj.slug)}
                       disabled={buzzingSlug === proj.slug || proj.pending_today === 0}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-35"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-sm font-medium text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-35"
                     >
-                      <Zap className="h-3.5 w-3.5" />
+                      <Zap className="h-4 w-4" />
                       {buzzingSlug === proj.slug ? "Buzzing..." : "Buzz"}
                     </button>
                   )}
                 </div>
-              </div>
+              </section>
             );
           })}
 
-          {/* Add New / Future Project Slot */}
+          {/* Add Next Project Card matching /more */}
           <button
             onClick={() => setShowAddModal(true)}
-            className="flex min-h-[210px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-zinc-800/60 bg-[#050505]/45 p-6 text-center transition hover:border-zinc-800/60 hover:bg-[#050505]/70"
+            className="group flex flex-col items-start justify-between rounded-2xl border border-dashed border-zinc-800 bg-zinc-950/45 p-6 text-left backdrop-blur-sm transition hover:border-zinc-600 hover:bg-zinc-900/40 focus-visible:ring-2 focus-visible:ring-white"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-800/60 bg-black text-zinc-300">
-              <Plus className="h-5 w-5" />
+            <div className="mb-5 flex w-full items-center justify-between">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-900 text-zinc-300 transition group-hover:bg-zinc-800 group-hover:text-white">
+                <Plus size={22} />
+              </div>
+              <ArrowUpRight
+                className="text-zinc-600 transition group-hover:text-white"
+                size={20}
+              />
             </div>
-            <div className="text-sm font-medium text-white">Add Next Project</div>
-            <div className="max-w-xs text-xs text-zinc-500">
-              Reuses your existing Chrome profiles, socials, and wallet addresses automatically.
+            <div>
+              <h2 className="text-xl font-semibold tracking-tight text-white">
+                Add Next Project
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-zinc-400">
+                Reuse your existing Chrome profiles, socials, and wallet addresses automatically.
+              </p>
             </div>
           </button>
         </div>
@@ -355,13 +431,28 @@ export default function ProjectsHubPage() {
   );
 }
 
-function SummaryCell({ label, value }: { label: string; value: string }) {
+function StatCard({
+  icon,
+  iconTone,
+  label,
+  value,
+}: {
+  icon: React.ReactNode;
+  iconTone: string;
+  label: string;
+  value: string;
+}) {
   return (
-    <div className="bg-[#050505]/95 px-4 py-3">
-      <div className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
-        {label}
+    <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 backdrop-blur-sm">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-zinc-400">{label}</span>
+        <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${iconTone}`}>
+          {icon}
+        </span>
       </div>
-      <div className="mt-1 break-words text-sm font-bold text-white sm:text-base">{value}</div>
+      <div className="truncate text-xl font-semibold tracking-tight text-white tabular-nums sm:text-2xl">
+        {value}
+      </div>
     </div>
   );
 }
@@ -405,83 +496,83 @@ function AddProjectModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-zinc-800/60 bg-[#050505] p-6 shadow-2xl">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-base font-semibold text-white">Add New Project</h3>
-          <button onClick={onClose} className="text-zinc-400 hover:text-white">
+      <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-950 p-6 shadow-2xl">
+        <div className="mb-5 flex items-center justify-between">
+          <h3 className="text-lg font-semibold text-white">Add New Project</h3>
+          <button onClick={onClose} className="text-zinc-400 transition hover:text-white">
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">Project Name</label>
+            <label className="mb-1.5 block text-xs text-zinc-400">Project Name</label>
             <input
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Sahara AI / Somnia"
-              className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 text-sm text-white focus:border-zinc-800/60 focus:outline-none"
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-900/90 px-3.5 py-2.5 text-sm text-white focus:border-zinc-600 focus:outline-none"
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">Chain</label>
+              <label className="mb-1.5 block text-xs text-zinc-400">Chain</label>
               <input
                 value={chain}
                 onChange={(e) => setChain(e.target.value)}
-                className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 text-sm text-white focus:border-zinc-800/60 focus:outline-none"
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900/90 px-3.5 py-2.5 text-sm text-white focus:border-zinc-600 focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-zinc-400">Score / Check-in</label>
+              <label className="mb-1.5 block text-xs text-zinc-400">Score / Check-in</label>
               <input
                 type="number"
                 min={1}
                 value={points}
                 onChange={(e) => setPoints(Number(e.target.value))}
-                className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 text-sm text-white focus:border-zinc-800/60 focus:outline-none"
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900/90 px-3.5 py-2.5 text-sm text-white focus:border-zinc-600 focus:outline-none"
               />
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">Contract Address (Optional)</label>
+            <label className="mb-1.5 block text-xs text-zinc-400">Contract Address (Optional)</label>
             <input
               value={contractAddress}
               onChange={(e) => setContractAddress(e.target.value)}
               placeholder="0x..."
-              className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 font-[family-name:var(--font-mono)] text-xs text-white focus:border-zinc-800/60 focus:outline-none"
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-900/90 px-3.5 py-2.5 font-[family-name:var(--font-mono)] text-xs text-white focus:border-zinc-600 focus:outline-none"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">Description</label>
+            <label className="mb-1.5 block text-xs text-zinc-400">Description</label>
             <textarea
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Notes or check-in schedule..."
-              className="w-full rounded-lg border border-zinc-800/60 bg-black px-3 py-2 text-sm text-white focus:border-zinc-800/60 focus:outline-none"
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-900/90 px-3.5 py-2.5 text-sm text-white focus:border-zinc-600 focus:outline-none"
             />
           </div>
 
           {err && (
-            <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+            <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
               {err}
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-zinc-800/60 px-4 py-2 text-xs text-zinc-300 hover:bg-zinc-900/60"
+              className="rounded-xl border border-zinc-800 px-4 py-2.5 text-sm text-zinc-300 transition hover:border-zinc-600 hover:bg-zinc-900"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-zinc-200 disabled:opacity-50"
+              className="rounded-xl bg-white px-4 py-2.5 text-sm font-medium text-black transition hover:bg-zinc-200 disabled:opacity-50"
             >
               {saving ? "Creating..." : "Create Project"}
             </button>

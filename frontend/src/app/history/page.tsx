@@ -4,7 +4,18 @@ import "../mobile-reports.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
-import { ChevronDown, Download, ExternalLink, RefreshCw } from "lucide-react";
+import {
+  AlertCircle,
+  CalendarDays,
+  CheckCircle2,
+  ChevronDown,
+  Clock,
+  Download,
+  ExternalLink,
+  Fuel,
+  RefreshCw,
+  XCircle,
+} from "lucide-react";
 
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { Navbar } from "@/components/Navbar";
@@ -42,6 +53,7 @@ export default function HistoryPage() {
   const [day, setDay] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [openDays, setOpenDays] = useState<Set<string>>(new Set());
+
   useEffect(() => {
     const project = new URLSearchParams(window.location.search).get("project");
     if (project) setProjectFilter(project);
@@ -76,7 +88,7 @@ export default function HistoryPage() {
   }, [load, router]);
 
   const projects = useMemo(
-    () => Array.from(new Map(rows.map(r => [r.project_slug,r.project_name])).entries()).sort(),
+    () => Array.from(new Map(rows.map((r) => [r.project_slug, r.project_name])).entries()).sort(),
     [rows]
   );
 
@@ -245,7 +257,7 @@ export default function HistoryPage() {
           r.tx_hash || "",
           r.error || "",
         ]
-          .map(v => {
+          .map((v) => {
             const cell = String(v ?? "").replace(/"/g, '""');
             return '"' + (/^\s*[=+@-]/.test(cell) ? "'" : "") + cell + '"';
           })
@@ -265,60 +277,173 @@ export default function HistoryPage() {
     return <LoadingScreen />;
   }
 
+  const feeCardLabel = stats.hasTx && !stats.has4d ? "Volume" : "Gas Fees";
+  const feeCardValue =
+    stats.hasTx && !stats.has4d
+      ? `$${stats.txVol}`
+      : `${stats.gas} BNB`;
+
   return (
     <div className="min-h-screen">
       <Navbar user={user} />
 
-      <main className="hub-main report-phone history-phone">
-        <header className="hub-head">
-          <div><h1 className="hub-title">History</h1><p className="hub-muted mt-1">Latest {rows.length} records · Times in UTC</p></div>
-          <div className="flex gap-2">
-            <button className="hub-btn" disabled={refreshing} onClick={async () => {
-              setRefreshing(true);
-              setError(null);
-              try { await load(); } catch { setError("Could not refresh history."); } finally { setRefreshing(false); }
-            }}><RefreshCw size={15} className={refreshing ? "animate-spin" : ""}/>Refresh</button>
-            <button className="hub-btn hub-primary" onClick={exportCsv} disabled={!filtered.length}><Download size={15}/> Export CSV</button>
+      <main className="report-phone history-phone mx-auto max-w-5xl px-4 pb-28 pt-8 sm:px-8 sm:pt-12">
+        {/* Clean Header matching /more */}
+        <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-semibold tracking-tight text-white">History</h1>
+            <p className="mt-1.5 text-sm text-zinc-400">
+              Latest {rows.length} records · Grouped by UTC day
+            </p>
+          </div>
+          <div className="flex gap-2.5">
+            <button
+              className="hub-btn rounded-xl border-zinc-800 bg-zinc-950/90 px-4 py-2.5 hover:border-zinc-600 hover:bg-zinc-900"
+              disabled={refreshing}
+              onClick={async () => {
+                setRefreshing(true);
+                setError(null);
+                try {
+                  await load();
+                } catch {
+                  setError("Could not refresh history.");
+                } finally {
+                  setRefreshing(false);
+                }
+              }}
+            >
+              <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} />
+              Refresh
+            </button>
+            <button
+              className="hub-btn hub-primary rounded-xl px-4 py-2.5"
+              onClick={exportCsv}
+              disabled={!filtered.length}
+            >
+              <Download size={15} />
+              Export CSV
+            </button>
           </div>
         </header>
-        {error && <p role="alert" className="text-rose-300">{error}</p>}
-        <section className="hub-card">
-          <div className="history-controls grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]">
-            <input className="hub-field" type="search" placeholder="Profile, address or transaction" aria-label="Search history" value={search} onChange={e=>setSearch(e.target.value)}/>
-            <select className="hub-field" aria-label="Project" value={projectFilter} onChange={e=>setProjectFilter(e.target.value)}>
+
+        {error && (
+          <div
+            role="alert"
+            className="mb-6 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-5 py-3.5 text-sm text-rose-300"
+          >
+            {error}
+          </div>
+        )}
+
+        {/* Spacious 4-Card Summary Row matching /more */}
+        <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <StatCard
+            icon={<CalendarDays size={18} />}
+            iconTone="bg-violet-400/10 text-violet-300"
+            label="Active Days"
+            value={`${dailyGroups.length}`}
+          />
+          <StatCard
+            icon={<CheckCircle2 size={18} />}
+            iconTone="bg-emerald-400/10 text-emerald-300"
+            label="Successful"
+            value={`${stats.ok}`}
+          />
+          <StatCard
+            icon={<AlertCircle size={18} />}
+            iconTone={stats.fail > 0 ? "bg-rose-400/10 text-rose-300" : "bg-zinc-900 text-zinc-400"}
+            label="Failed"
+            value={`${stats.fail}`}
+          />
+          <StatCard
+            icon={<Fuel size={18} />}
+            iconTone="bg-amber-400/10 text-amber-300"
+            label={feeCardLabel}
+            value={feeCardValue}
+          />
+        </div>
+
+        {/* Clean Filter Bar Card */}
+        <section className="mb-6 rounded-2xl border border-zinc-800 bg-zinc-950/90 p-4 backdrop-blur-sm">
+          <div className="history-controls grid gap-2.5 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]">
+            <input
+              className="hub-field rounded-xl border-zinc-800 bg-zinc-900/90 focus:border-zinc-600 focus:outline-none"
+              type="search"
+              placeholder="Search profile, address, or tx..."
+              aria-label="Search history"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <select
+              className="hub-field rounded-xl border-zinc-800 bg-zinc-900/90 focus:border-zinc-600 focus:outline-none"
+              aria-label="Project"
+              value={projectFilter}
+              onChange={(e) => setProjectFilter(e.target.value)}
+            >
               <option value="all">All projects</option>
-              {projectFilter !== "all" && !projects.some(([slug])=>slug===projectFilter) && <option value={projectFilter}>{projectFilter}</option>}
-              {projects.map(([slug,name])=><option key={slug} value={slug}>{name}</option>)}
-            </select>
-            <select className="hub-field" aria-label="Status" value={statusFilter} onChange={e=>setStatusFilter(e.target.value as typeof statusFilter)}>
-              <option value="all">All statuses</option><option>Success</option><option>Failed</option><option>Skipped</option>
-            </select>
-            <input className="hub-field" type="date" aria-label="UTC date" value={day} onChange={e=>setDay(e.target.value)}/>
-            <button className="hub-btn" onClick={()=>{setSearch(""); setProjectFilter("all"); setDay(""); setStatusFilter("all"); window.history.replaceState(null,"","/history");}}>Reset</button>
-          </div>
-          <div className="hub-head hub-muted bg-zinc-900 px-5 py-3">
-            <span>
-              {dailyGroups.length} {dailyGroups.length === 1 ? "day" : "days"} · {stats.total} records ·{" "}
-              <span className="text-emerald-300">{stats.ok} ok</span>
-              {stats.fail > 0 && <> · <span className="text-rose-300">{stats.fail} failed</span></>}
-            </span>
-            <div className="flex items-center gap-3">
-              <span>
-                {stats.has4d && `${stats.gas} BNB fees`}
-                {stats.has4d && stats.hasTx && " · "}
-                {stats.hasTx && `$${stats.txVol} Vol ($${stats.txFee} USDCX fees)`}
-              </span>
-              {dailyGroups.length > 1 && (
-                <button
-                  type="button"
-                  onClick={toggleAllDays}
-                  className="font-[family-name:var(--font-mono)] text-[10px] text-zinc-300 underline-offset-2 hover:text-white hover:underline"
-                >
-                  {openDays.size === dailyGroups.length ? "Collapse all" : "Expand all"}
-                </button>
+              {projectFilter !== "all" && !projects.some(([slug]) => slug === projectFilter) && (
+                <option value={projectFilter}>{projectFilter}</option>
               )}
-            </div>
+              {projects.map(([slug, name]) => (
+                <option key={slug} value={slug}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <select
+              className="hub-field rounded-xl border-zinc-800 bg-zinc-900/90 focus:border-zinc-600 focus:outline-none"
+              aria-label="Status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+            >
+              <option value="all">All statuses</option>
+              <option>Success</option>
+              <option>Failed</option>
+              <option>Skipped</option>
+            </select>
+            <input
+              className="hub-field rounded-xl border-zinc-800 bg-zinc-900/90 focus:border-zinc-600 focus:outline-none"
+              type="date"
+              aria-label="UTC date"
+              value={day}
+              onChange={(e) => setDay(e.target.value)}
+            />
+            <button
+              className="hub-btn rounded-xl border-zinc-800 bg-zinc-900/90 hover:border-zinc-600 hover:bg-zinc-800"
+              onClick={() => {
+                setSearch("");
+                setProjectFilter("all");
+                setDay("");
+                setStatusFilter("all");
+                window.history.replaceState(null, "", "/history");
+              }}
+            >
+              Reset
+            </button>
           </div>
+        </section>
+
+        {/* Sub-bar with count & Expand all */}
+        {dailyGroups.length > 0 && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-zinc-400">
+            <span>
+              {dailyGroups.length} {dailyGroups.length === 1 ? "day" : "days"} · {stats.total} runs
+              {stats.has4d && stats.hasTx && ` · $${stats.txVol} vol ($${stats.txFee} fees)`}
+            </span>
+            {dailyGroups.length > 1 && (
+              <button
+                type="button"
+                onClick={toggleAllDays}
+                className="font-medium text-zinc-300 transition hover:text-white"
+              >
+                {openDays.size === dailyGroups.length ? "Collapse all" : "Expand all"}
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Individual /more-style Day Cards */}
+        <div className="space-y-3">
           {dailyGroups.map((group) => {
             const isOpen = openDays.has(group.date) || Boolean(day);
             const isToday = group.date === todayUtc;
@@ -330,6 +455,7 @@ export default function HistoryPage() {
                   : group.ok > 0
                     ? "Partial"
                     : "Skipped";
+
             const statusCls =
               overallStatus === "Complete"
                 ? "bg-emerald-400/10 text-emerald-300"
@@ -339,54 +465,70 @@ export default function HistoryPage() {
                     ? "bg-amber-400/10 text-amber-300"
                     : "bg-zinc-800 text-zinc-300";
 
+            const IconComponent =
+              overallStatus === "Complete"
+                ? CheckCircle2
+                : overallStatus === "Failed"
+                  ? XCircle
+                  : overallStatus === "Partial"
+                    ? Clock
+                    : CalendarDays;
+
             return (
-              <div key={group.date} className="border-t border-zinc-800/80">
+              <section
+                key={group.date}
+                className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950/90 backdrop-blur-sm transition hover:border-zinc-600"
+              >
                 <button
                   type="button"
                   onClick={() => toggleDay(group.date)}
                   aria-expanded={isOpen}
-                  className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm tabular-nums transition hover:bg-white/[0.03] sm:px-5"
+                  className="flex w-full items-center gap-4 px-5 py-4 text-left tabular-nums transition hover:bg-zinc-900/55 sm:px-6 sm:py-5"
                 >
+                  <div className={`hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl sm:flex ${statusCls}`}>
+                    <IconComponent size={20} />
+                  </div>
+
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-[family-name:var(--font-mono)] text-sm font-semibold text-white">
+                      <span className="text-base font-semibold tracking-tight text-white sm:text-lg">
                         {group.date}
                       </span>
                       {isToday && (
-                        <span className="rounded-full bg-white/15 px-2 py-0.5 font-[family-name:var(--font-mono)] text-[9px] font-semibold text-white">
-                          TODAY
+                        <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-medium text-white">
+                          Today
                         </span>
                       )}
                       {group.projects.map((p) => (
                         <span
                           key={p}
-                          className="rounded-full border border-zinc-800 bg-black/60 px-2 py-0.5 font-[family-name:var(--font-mono)] text-[9px] text-zinc-400"
+                          className="rounded-full bg-zinc-900 px-2.5 py-0.5 text-[11px] text-zinc-400"
                         >
                           {p}
                         </span>
                       ))}
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-zinc-400">
                       <span>{group.items.length} runs</span>
                       <span className="text-emerald-300">{group.ok} ok</span>
                       {group.fail > 0 && <span className="text-rose-300">{group.fail} failed</span>}
                       {group.skip > 0 && <span className="text-zinc-500">{group.skip} skipped</span>}
-                      <span className="text-zinc-600">· {isOpen ? "Click to hide" : "Click to view"}</span>
+                      <span className="text-zinc-500">· {isOpen ? "Hide details" : "View details"}</span>
                     </div>
                   </div>
 
-                  <div className="hidden text-right font-[family-name:var(--font-mono)] text-xs sm:block">
+                  <div className="hidden text-right sm:block">
                     {group.has4d && (
-                      <div className="font-semibold text-white">+{group.score} pts</div>
+                      <div className="text-sm font-semibold text-white">+{group.score} pts</div>
                     )}
-                    <div className="text-[10px] text-zinc-500">
+                    <div className="mt-0.5 text-xs text-zinc-500">
                       {group.has4d && `${group.gas} BNB`}
                       {group.has4d && group.hasTx && " · "}
                       {group.hasTx && `$${group.txVol.toLocaleString(undefined, { maximumFractionDigits: 0 })} vol`}
                     </div>
                   </div>
 
-                  <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${statusCls}`}>
+                  <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${statusCls}`}>
                     {overallStatus}
                   </span>
 
@@ -398,45 +540,47 @@ export default function HistoryPage() {
                 </button>
 
                 {isOpen && (
-                  <div className="divide-y divide-zinc-800/50 border-t border-zinc-800/70 bg-black/55">
+                  <div className="divide-y divide-zinc-800/50 border-t border-zinc-800/80 bg-black/45">
                     {group.items.map((r) => {
                       const isTx = r.project_slug === "titanx" || Boolean(r.action);
                       return (
                         <div
                           key={r.project_slug + r.id}
-                          className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs tabular-nums sm:px-6"
+                          className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-xs tabular-nums transition hover:bg-white/[0.02] sm:px-6"
                         >
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-medium text-zinc-100">{r.profile_name}</span>
-                              <span className="font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
+                              <span className="text-sm font-medium text-zinc-100">{r.profile_name}</span>
+                              <span className="text-xs text-zinc-500">
                                 {r.timestamp.slice(11, 16)} UTC
                               </span>
-                              <span className="hidden font-[family-name:var(--font-mono)] text-[10px] text-zinc-600 sm:inline">
+                              <span className="hidden font-[family-name:var(--font-mono)] text-[11px] text-zinc-600 sm:inline">
                                 {shortAddr(r.metamask_address)}
                               </span>
                             </div>
                             {r.error && (
-                              <div className="mt-0.5 break-all text-[10px] text-rose-300">{r.error}</div>
+                              <div className="mt-1 break-all text-xs text-rose-300">{r.error}</div>
                             )}
                           </div>
 
-                          <div className="flex items-center gap-3 font-[family-name:var(--font-mono)] text-[11px]">
+                          <div className="flex items-center gap-3">
                             {isTx ? (
-                              <span className="text-zinc-300">
+                              <span className="text-xs text-zinc-300">
                                 {r.market ? `${r.market} ` : ""}
                                 {r.volume_usdcx ? `$${Number(r.volume_usdcx).toLocaleString()}` : r.action || ""}
                               </span>
                             ) : (
                               <>
-                                <span className="hidden text-zinc-500 sm:inline">
+                                <span className="hidden text-xs text-zinc-500 sm:inline">
                                   {r.region} · {r.fee_bnb || "0"} BNB
                                 </span>
-                                <span className="text-zinc-200">+{r.score_delta || 0} pts</span>
+                                <span className="text-xs font-medium text-zinc-200">
+                                  +{r.score_delta || 0} pts
+                                </span>
                               </>
                             )}
                             <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] ${
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                                 r.status === "Success"
                                   ? "bg-emerald-400/10 text-emerald-300"
                                   : r.status === "Failed"
@@ -452,9 +596,9 @@ export default function HistoryPage() {
                                 rel="noreferrer"
                                 href={`https://bscscan.com/tx/${r.tx_hash}`}
                                 title={r.tx_hash}
-                                className="inline-flex items-center gap-1 text-[10px] text-indigo-300 hover:text-indigo-200"
+                                className="inline-flex items-center gap-1 text-xs text-indigo-300 transition hover:text-indigo-200"
                               >
-                                Tx <ExternalLink size={11} />
+                                Tx <ExternalLink size={12} />
                               </a>
                             )}
                           </div>
@@ -463,12 +607,43 @@ export default function HistoryPage() {
                     })}
                   </div>
                 )}
-              </div>
+              </section>
             );
           })}
-          {!filtered.length && <p className="hub-empty">{rows.length ? "No matches. Reset filters to see all records." : "No activity yet."}</p>}
-        </section>
+
+          {!filtered.length && (
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-10 text-center text-sm text-zinc-400 backdrop-blur-sm">
+              {rows.length ? "No matches. Reset filters to see all records." : "No activity yet."}
+            </div>
+          )}
+        </div>
       </main>
+    </div>
+  );
+}
+
+function StatCard({
+  icon,
+  iconTone,
+  label,
+  value,
+}: {
+  icon: React.ReactNode;
+  iconTone: string;
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 backdrop-blur-sm">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-zinc-400">{label}</span>
+        <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${iconTone}`}>
+          {icon}
+        </span>
+      </div>
+      <div className="truncate text-xl font-semibold tracking-tight text-white tabular-nums sm:text-2xl">
+        {value}
+      </div>
     </div>
   );
 }
