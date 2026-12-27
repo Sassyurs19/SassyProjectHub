@@ -33,17 +33,18 @@ class KinIdTests(TestCase):
         six_half_hours_ago = (now - timedelta(hours=6, minutes=30)).isoformat()
         two_hours_ago = (now - timedelta(hours=2)).isoformat()
 
+        today_iso = now.isoformat()
         users = [
-            # Idle & past 6h -> should start mining
-            {"uid": "u_start", "state": {"has_kin_session": True, "auto_mint_enabled": True, "is_miner_active": False, "last_mined_at": six_half_hours_ago}},
-            # Mining & past 7h -> should share/stop mining
-            {"uid": "u_stop", "state": {"has_kin_session": True, "auto_mint_enabled": True, "is_miner_active": True, "last_mined_at": eight_hours_ago}},
-            # Mining & 6.5h (< 7h stop threshold) -> should skip
-            {"uid": "u_hold", "state": {"has_kin_session": True, "auto_mint_enabled": True, "is_miner_active": True, "last_mined_at": six_half_hours_ago}},
-            # Mining & only 2h elapsed -> should skip
-            {"uid": "u_wait", "state": {"has_kin_session": True, "auto_mint_enabled": True, "is_miner_active": True, "last_mined_at": two_hours_ago}},
+            # Idle & past 6h, already checked in today -> should start mining only
+            {"uid": "u_start", "state": {"has_kin_session": True, "auto_mint_enabled": True, "is_miner_active": False, "last_mined_at": six_half_hours_ago, "last_checkin_at": today_iso}},
+            # Mining & past 7h, NOT checked in today -> should check in AND share/stop mining
+            {"uid": "u_stop", "state": {"has_kin_session": True, "auto_mint_enabled": True, "is_miner_active": True, "last_mined_at": eight_hours_ago, "last_checkin_at": ""}},
+            # Mining & 6.5h (< 7h stop threshold), already checked in today -> should skip
+            {"uid": "u_hold", "state": {"has_kin_session": True, "auto_mint_enabled": True, "is_miner_active": True, "last_mined_at": six_half_hours_ago, "last_checkin_at": today_iso}},
+            # Mining & only 2h elapsed, already checked in today -> should skip
+            {"uid": "u_wait", "state": {"has_kin_session": True, "auto_mint_enabled": True, "is_miner_active": True, "last_mined_at": two_hours_ago, "last_checkin_at": today_iso}},
             # Token throws 401 -> failed gracefully without stopping batch
-            {"uid": "u_err", "state": {"has_kin_session": True, "auto_mint_enabled": True, "is_miner_active": False, "last_mined_at": eight_hours_ago}},
+            {"uid": "u_err", "state": {"has_kin_session": True, "auto_mint_enabled": True, "is_miner_active": False, "last_mined_at": eight_hours_ago, "last_checkin_at": today_iso}},
         ]
 
         def fake_start(tok):
@@ -58,19 +59,22 @@ class KinIdTests(TestCase):
             patch.object(main, "get_decrypted_kin_token", side_effect=lambda uid: f"tok-{uid}"),
             patch.object(main, "update_kin_state") as upd,
             patch.object(main, "record_kin_history") as hist,
+            patch.object(kin, "checkin", return_value={"raw": {"ok": True}, "parsed": {"balance": 52.0}}) as m_ci,
             patch.object(kin, "start_mining", side_effect=fake_start) as m_start,
             patch.object(kin, "share_mining", return_value={"raw": {"ok": True}, "parsed": {"balance": 55.0}}) as m_share,
             patch.object(kin, "get_stats", return_value={"balance": 55.0, "mining_rate": 2.0, "source": "/api/kind/stats"}),
         ):
             res = main.api_cron_kin_auto_mint(x_cron_secret="sec")
 
+        self.assertEqual(res["checked_in"], 1)
         self.assertEqual(res["started"], 1)
         self.assertEqual(res["stopped"], 1)
         self.assertEqual(res["skipped"], 2)
         self.assertEqual(res["failed"], 1)
+        self.assertEqual(m_ci.call_count, 1)
         self.assertEqual(m_start.call_count, 2)
         self.assertEqual(m_share.call_count, 1)
-        self.assertEqual(hist.call_count, 3)
+        self.assertEqual(hist.call_count, 4)
         self.assertNotIn("tok-u_start", str(res))
         self.assertTrue(upd.called)
 

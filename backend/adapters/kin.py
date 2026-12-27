@@ -28,6 +28,7 @@ SESSION_PATH = "/api/auth/get-session"
 CHECKIN_PATH = "/api/kind/checkin"
 MINING_START_PATH = "/api/kind/mining/start"
 MINING_SHARE_PATH = "/api/kind/mining/share"
+LEADERBOARD_PATH = "/api/leaderboard"
 STATS_CANDIDATE_PATHS = (
     "/api/kind/stats",
     "/api/kind/status",
@@ -177,7 +178,13 @@ def get_session(session_token: str) -> dict[str, Any]:
         "valid": True,
         "account_label": str(label)[:120],
         "session": data if isinstance(data, dict) else {},
+        "parsed": parse_kin_stats(data),
     }
+
+
+def get_leaderboard(session_token: str) -> Any:
+    """Call GET /api/leaderboard (confirmed active endpoint requiring auth)."""
+    return _request("GET", LEADERBOARD_PATH, session_token)
 
 
 def get_stats(session_token: str) -> dict[str, Any]:

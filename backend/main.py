@@ -1680,6 +1680,10 @@ def api_kin_oidc_exchange(
             refresh_token=tokens.get("refresh_token", ""),
             expires_at=tokens.get("expires_at", ""),
         )
+        sess_updates: dict[str, Any] = {}
+        _apply_parsed_kin_stats(sess_updates, sess.get("parsed"))
+        if sess_updates:
+            state = update_kin_state(user.uid, sess_updates)
     except kin_adapter.KinApiError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except ValueError as exc:
@@ -1722,6 +1726,10 @@ def api_kin_link_session(
             refresh_token=body.refresh_token.strip(),
             expires_at=kin_adapter.parse_jwt_exp_iso(body.session_token),
         )
+        sess_updates = {}
+        _apply_parsed_kin_stats(sess_updates, sess.get("parsed"))
+        if sess_updates:
+            state = update_kin_state(user.uid, sess_updates)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -1888,15 +1896,31 @@ def api_kin_checkin(
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
+@app.get("/api/kin/leaderboard")
+def api_kin_leaderboard(
+    user: AuthUser = Depends(require_allowed_user),
+) -> dict[str, Any]:
+    token = _refresh_or_get_kin_token(user.uid)
+    if not token:
+        raise HTTPException(status_code=400, detail="Link your Kin ID session token first.")
+    try:
+        data = kin_adapter.get_leaderboard(token)
+        return {"ok": True, "leaderboard": data}
+    except kin_adapter.KinApiError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
 @app.post("/api/cron/kin-auto-mint")
 def api_cron_kin_auto_mint(
     x_cron_secret: str | None = Header(default=None),
 ) -> dict[str, Any]:
-    """Hourly cron handler driving the 6-hour start / 7-hour share Kin ID loop."""
+    """Hourly cron handler driving daily check-in + 6h start / 7h share Kin ID loop."""
     if not settings.cron_secret or x_cron_secret != settings.cron_secret:
         raise HTTPException(status_code=401, detail="Invalid X-Cron-Secret.")
 
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    today_utc = now_iso[:10]
+    checked_in = 0
     started = 0
     stopped = 0
     skipped = 0
@@ -1911,8 +1935,10 @@ def api_cron_kin_auto_mint(
 
         is_mining = bool(state.get("is_miner_active"))
         last_mined_at = str(state.get("last_mined_at") or "")
+        last_checkin_at = str(state.get("last_checkin_at") or "")
+        needs_checkin = not last_checkin_at.startswith(today_utc)
         timing = kin_adapter.compute_cycle_timing(last_mined_at, is_mining)
-        if not timing["cycle_ready"]:
+        if not needs_checkin and not timing["cycle_ready"]:
             skipped += 1
             continue
 
@@ -1921,6 +1947,22 @@ def api_cron_kin_auto_mint(
             if not token:
                 skipped += 1
                 continue
+
+            if needs_checkin:
+                try:
+                    ci_resp = kin_adapter.checkin(token)
+                    ci_updates: dict[str, Any] = {"last_checkin_at": now_iso, "last_error": ""}
+                    _apply_parsed_kin_stats(ci_updates, ci_resp.get("parsed"))
+                    update_kin_state(uid, ci_updates)
+                    record_kin_history(uid, "auto_checkin", "Success")
+                    checked_in += 1
+                except Exception as ci_exc:
+                    ci_err = str(ci_exc)[:200]
+                    update_kin_state(uid, {"last_error": ci_err})
+                    record_kin_history(uid, "auto_checkin", "Failed", error=ci_err)
+                    failed += 1
+                if not timing["cycle_ready"]:
+                    continue
 
             if not is_mining:
                 resp = kin_adapter.start_mining(token)
@@ -1962,6 +2004,7 @@ def api_cron_kin_auto_mint(
 
     return {
         "ok": failed == 0,
+        "checked_in": checked_in,
         "started": started,
         "stopped": stopped,
         "skipped": skipped,
