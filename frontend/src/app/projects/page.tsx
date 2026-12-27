@@ -91,10 +91,14 @@ export default function ProjectsHubPage() {
   }
 
   const checkinProjects = projects.filter(
-    (p) => p.adapter !== "titanx" && p.slug !== "titanx"
+    (p) =>
+      p.adapter !== "titanx" &&
+      p.slug !== "titanx" &&
+      p.adapter !== "kin" &&
+      p.slug !== "kin-id"
   );
-  const titanxProject = projects.find(
-    (p) => p.adapter === "titanx" || p.slug === "titanx"
+  const kinProject = projects.find(
+    (p) => p.adapter === "kin" || p.slug === "kin-id"
   );
   const totalScoreAll = checkinProjects.reduce((sum, p) => sum + p.total_score, 0);
   const totalAccountsCheckin = checkinProjects.reduce((sum, p) => sum + p.total_accounts, 0);
@@ -131,12 +135,18 @@ export default function ProjectsHubPage() {
           />
           <SummaryCell label="4DLabs Score" value={`${totalScoreAll} pts`} />
           <SummaryCell
-            label="TitanX Volume"
-            value={`$${Number(titanxProject?.total_volume || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`}
+            label="Kin ID Balance"
+            value={`${Number(kinProject?.kin_balance || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} KIN`}
           />
           <SummaryCell
-            label="TitanX Points"
-            value={`${titanxProject?.total_score ?? 0} pts`}
+            label="Kin ID Miner"
+            value={
+              !kinProject?.kin_linked
+                ? "Unlinked"
+                : kinProject.kin_is_mining
+                  ? "Active"
+                  : "Idle"
+            }
           />
         </div>
 
@@ -168,6 +178,7 @@ export default function ProjectsHubPage() {
                 ? Math.round((proj.checked_in_today / proj.total_accounts) * 100)
                 : 0;
             const isTitanX = proj.adapter === "titanx" || proj.slug === "titanx";
+            const isKin = proj.adapter === "kin" || proj.slug === "kin-id";
             return (
               <div
                 key={proj.slug}
@@ -188,12 +199,29 @@ export default function ProjectsHubPage() {
                       <div>
                         <h2 className="text-base font-semibold text-white">{proj.name}</h2>
                         <span className="font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">
-                          {proj.chain} · {isTitanX ? `${proj.logged_in_count || 0}/${proj.total_accounts} Sessions` : proj.default_region}
+                          {proj.chain} ·{" "}
+                          {isKin
+                            ? "6h Auto-Mint"
+                            : isTitanX
+                              ? `${proj.logged_in_count || 0}/${proj.total_accounts} Sessions`
+                              : proj.default_region}
                         </span>
                       </div>
                     </div>
 
-                    {isTitanX ? (
+                    {isKin ? (
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold uppercase tracking-wider ${
+                          !proj.kin_linked
+                            ? "border-zinc-700 bg-zinc-900 text-zinc-400"
+                            : proj.kin_is_mining
+                              ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                              : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                        }`}
+                      >
+                        {!proj.kin_linked ? "Setup Needed" : proj.kin_is_mining ? "Mining" : "Idle"}
+                      </span>
+                    ) : isTitanX ? (
                       <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-700/80 bg-zinc-900/90 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
                         <Ban className="h-3 w-3" />
                         Unavailable
@@ -213,24 +241,32 @@ export default function ProjectsHubPage() {
                   <div className="mb-5 space-y-2">
                     <div className="flex items-center justify-between font-[family-name:var(--font-mono)] text-[11px]">
                       <span className="text-zinc-400">
-                        {isTitanX ? "Traded today: " : "Check-ins: "}
+                        {isKin ? "Session: " : isTitanX ? "Traded today: " : "Check-ins: "}
                         <strong className="text-white">
-                          {proj.checked_in_today} / {proj.total_accounts}
+                          {isKin
+                            ? proj.kin_linked
+                              ? "Linked"
+                              : "Not linked"
+                            : `${proj.checked_in_today} / ${proj.total_accounts}`}
                         </strong>
                       </span>
                       <span className="text-zinc-400">
-                        {isTitanX ? "Vol / Pts: " : "Score: "}
+                        {isKin ? "Balance: " : isTitanX ? "Vol / Pts: " : "Score: "}
                         <strong className="text-white">
-                          {isTitanX
-                            ? `$${Number(proj.total_volume || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} · ${proj.total_score} pts`
-                            : `${proj.total_score} pts`}
+                          {isKin
+                            ? `${Number(proj.kin_balance || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} KIN`
+                            : isTitanX
+                              ? `$${Number(proj.total_volume || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} · ${proj.total_score} pts`
+                              : `${proj.total_score} pts`}
                         </strong>
                       </span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-zinc-900">
                       <div
                         className="h-full rounded-full bg-white transition-all"
-                        style={{ width: `${pct}%` }}
+                        style={{
+                          width: `${isKin ? (proj.kin_is_mining ? 100 : proj.kin_linked ? 35 : 0) : pct}%`,
+                        }}
                       />
                     </div>
                   </div>

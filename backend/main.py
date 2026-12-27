@@ -13,7 +13,7 @@ from eth_account import Account
 from pydantic import BaseModel, Field
 from web3 import Web3
 
-from adapters import get_adapter
+from adapters import get_adapter, kin as kin_adapter
 from adapters.base import BuzzOutcome
 from adapters.four_d_labs import PrivyRateLimitError, find_today_onchain_checkins
 from adapters.gas_distributor import (
@@ -31,6 +31,7 @@ from auth import AuthUser, require_allowed_user
 from balances import fetch_bsc_balances_usdt
 from config import get_settings
 from store import (
+    clear_kin_session,
     clear_titanx_session,
     collect_pending_reminders,
     create_manual_profile,
@@ -39,18 +40,24 @@ from store import (
     delete_profile_private_key,
     get_analysis_overview,
     get_decrypted_key_for_buzz,
+    get_decrypted_kin_token,
+    get_kin_state,
     get_project_workspace,
     get_titanx_session_bundle,
     import_profiles_csv,
     list_all_profiles,
     list_global_history,
+    list_linked_kin_users,
     list_projects,
     record_buzz_result,
+    record_kin_history,
     record_titanx_history,
+    save_kin_session,
     save_titanx_session_bundle,
     sync_titanx_account_stats,
     sync_verified_checkin,
     touch_user_and_seed_defaults,
+    update_kin_state,
     update_profile_details,
 )
 
@@ -1538,3 +1545,321 @@ async def api_cron_reminders(
             sent = resp.is_success
 
     return {"alerts": alerts, "webhook_sent": sent}
+
+
+# ---------------------------------------------------------------------------
+# Kin ID (com.kin.id) proxy & 6-hour auto-mint scheduler
+# ---------------------------------------------------------------------------
+
+
+class KinLinkSessionRequest(BaseModel):
+    session_token: str = Field(min_length=4, max_length=4096)
+    auto_mint_enabled: bool = True
+    account_label: str = ""
+
+
+def _build_kin_status_payload(state: dict[str, Any]) -> dict[str, Any]:
+    linked = bool(state.get("has_kin_session"))
+    is_mining = bool(state.get("is_miner_active")) if linked else False
+    last_mined_at = str(state.get("last_mined_at") or "")
+    timing = kin_adapter.compute_cycle_timing(last_mined_at, is_mining)
+    return {
+        "linked": linked,
+        "isMining": is_mining,
+        "balance": round(float(state.get("current_balance") or 0.0), 4),
+        "miningRate": state.get("mining_rate_per_hr"),
+        "lastMinedAt": last_mined_at,
+        "lastCheckinAt": str(state.get("last_checkin_at") or ""),
+        "nextCheckIn": timing["next_check_in"],
+        "nextMintInSeconds": timing["next_mint_in_seconds"],
+        "cycleReady": timing["cycle_ready"],
+        "cycleHours": timing["cycle_hours"],
+        "autoMintEnabled": bool(state.get("auto_mint_enabled", True)) if linked else False,
+        "accountLabel": str(state.get("kin_account_label") or "") if linked else "",
+        "lastSyncedAt": str(state.get("last_synced_at") or ""),
+        "lastError": str(state.get("last_error") or ""),
+        "authProvider": "logto_session",
+    }
+
+
+@app.post("/api/kin/link-session")
+def api_kin_link_session(
+    body: KinLinkSessionRequest,
+    user: AuthUser = Depends(require_allowed_user),
+) -> dict[str, Any]:
+    touch_user_and_seed_defaults(user.uid, user.email, user.name)
+    label = body.account_label.strip()
+    try:
+        sess = kin_adapter.get_session(body.session_token)
+        label = label or sess.get("account_label") or user.email or "Linked Kin ID"
+    except kin_adapter.KinApiError as exc:
+        raise HTTPException(
+            status_code=401 if exc.status_code == 401 else 502,
+            detail=f"Could not verify Kin ID session: {exc}",
+        ) from exc
+
+    try:
+        state = save_kin_session(
+            user.uid,
+            body.session_token,
+            account_label=label,
+            auto_mint_enabled=body.auto_mint_enabled,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # Best-effort immediate balance sync right after linking.
+    try:
+        stats = kin_adapter.get_stats(body.session_token)
+        updates: dict[str, Any] = {"last_synced_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+        if stats.get("balance") is not None:
+            updates["current_balance"] = stats["balance"]
+        if stats.get("mining_rate") is not None:
+            updates["mining_rate_per_hr"] = stats["mining_rate"]
+        if stats.get("is_mining") is not None:
+            updates["is_miner_active"] = stats["is_mining"]
+        state = update_kin_state(user.uid, updates)
+    except kin_adapter.KinApiError:
+        pass
+
+    return _build_kin_status_payload(state)
+
+
+@app.delete("/api/kin/session")
+def api_kin_unlink_session(
+    user: AuthUser = Depends(require_allowed_user),
+) -> dict[str, Any]:
+    clear_kin_session(user.uid)
+    return _build_kin_status_payload({})
+
+
+@app.get("/api/kin/status")
+def api_kin_status(
+    refresh: bool = Query(default=False),
+    user: AuthUser = Depends(require_allowed_user),
+) -> dict[str, Any]:
+    touch_user_and_seed_defaults(user.uid, user.email, user.name)
+    state = get_kin_state(user.uid)
+    if refresh and state.get("has_kin_session"):
+        try:
+            token = get_decrypted_kin_token(user.uid)
+            stats = kin_adapter.get_stats(token)
+            updates: dict[str, Any] = {
+                "last_synced_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "last_error": "",
+            }
+            if stats.get("balance") is not None:
+                updates["current_balance"] = stats["balance"]
+            if stats.get("mining_rate") is not None:
+                updates["mining_rate_per_hr"] = stats["mining_rate"]
+            if stats.get("is_mining") is not None:
+                updates["is_miner_active"] = stats["is_mining"]
+            state = update_kin_state(user.uid, updates)
+        except kin_adapter.KinApiError as exc:
+            state = update_kin_state(user.uid, {"last_error": str(exc)})
+    return _build_kin_status_payload(state)
+
+
+@app.get("/api/kin/balance")
+def api_kin_balance(
+    user: AuthUser = Depends(require_allowed_user),
+) -> dict[str, Any]:
+    touch_user_and_seed_defaults(user.uid, user.email, user.name)
+    state = get_kin_state(user.uid)
+    if not state.get("has_kin_session"):
+        return {
+            "linked": False,
+            "balance": 0.0,
+            "miningRate": None,
+            "isMining": False,
+            "source": "",
+            "syncedAt": "",
+            "error": "Kin ID session not linked yet.",
+        }
+    token = get_decrypted_kin_token(user.uid)
+    now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    try:
+        stats = kin_adapter.get_stats(token)
+        updates: dict[str, Any] = {"last_synced_at": now_iso, "last_error": ""}
+        if stats.get("balance") is not None:
+            updates["current_balance"] = stats["balance"]
+        if stats.get("mining_rate") is not None:
+            updates["mining_rate_per_hr"] = stats["mining_rate"]
+        if stats.get("is_mining") is not None:
+            updates["is_miner_active"] = stats["is_mining"]
+        state = update_kin_state(user.uid, updates)
+        return {
+            "linked": True,
+            "balance": round(float(state.get("current_balance") or 0.0), 4),
+            "miningRate": state.get("mining_rate_per_hr"),
+            "isMining": bool(state.get("is_miner_active")),
+            "source": stats.get("source", ""),
+            "syncedAt": now_iso,
+            "error": "",
+        }
+    except kin_adapter.KinApiError as exc:
+        update_kin_state(user.uid, {"last_error": str(exc)})
+        return {
+            "linked": True,
+            "balance": round(float(state.get("current_balance") or 0.0), 4),
+            "miningRate": state.get("mining_rate_per_hr"),
+            "isMining": bool(state.get("is_miner_active")),
+            "source": "cache",
+            "syncedAt": str(state.get("last_synced_at") or ""),
+            "error": str(exc),
+        }
+
+
+@app.post("/api/kin/start-mining")
+def api_kin_start_mining(
+    user: AuthUser = Depends(require_allowed_user),
+) -> dict[str, Any]:
+    touch_user_and_seed_defaults(user.uid, user.email, user.name)
+    token = get_decrypted_kin_token(user.uid)
+    if not token:
+        raise HTTPException(status_code=400, detail="Link your Kin ID session token first.")
+    now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    try:
+        kin_adapter.start_mining(token)
+        state = update_kin_state(
+            user.uid,
+            {"is_miner_active": True, "last_mined_at": now_iso, "last_error": ""},
+        )
+        record_kin_history(user.uid, "mining_start", "Success")
+        return {"ok": True, "status": _build_kin_status_payload(state)}
+    except kin_adapter.KinApiError as exc:
+        update_kin_state(user.uid, {"last_error": str(exc)})
+        record_kin_history(user.uid, "mining_start", "Failed", error=str(exc))
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/kin/stop-mining")
+def api_kin_stop_mining(
+    user: AuthUser = Depends(require_allowed_user),
+) -> dict[str, Any]:
+    touch_user_and_seed_defaults(user.uid, user.email, user.name)
+    token = get_decrypted_kin_token(user.uid)
+    if not token:
+        raise HTTPException(status_code=400, detail="Link your Kin ID session token first.")
+    try:
+        kin_adapter.share_mining(token)
+        updates: dict[str, Any] = {"is_miner_active": False, "last_error": ""}
+        try:
+            stats = kin_adapter.get_stats(token)
+            if stats.get("balance") is not None:
+                updates["current_balance"] = stats["balance"]
+            if stats.get("mining_rate") is not None:
+                updates["mining_rate_per_hr"] = stats["mining_rate"]
+        except kin_adapter.KinApiError:
+            pass
+        state = update_kin_state(user.uid, updates)
+        record_kin_history(user.uid, "mining_share", "Success")
+        return {"ok": True, "status": _build_kin_status_payload(state)}
+    except kin_adapter.KinApiError as exc:
+        update_kin_state(user.uid, {"last_error": str(exc)})
+        record_kin_history(user.uid, "mining_share", "Failed", error=str(exc))
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/kin/checkin")
+def api_kin_checkin(
+    user: AuthUser = Depends(require_allowed_user),
+) -> dict[str, Any]:
+    touch_user_and_seed_defaults(user.uid, user.email, user.name)
+    token = get_decrypted_kin_token(user.uid)
+    if not token:
+        raise HTTPException(status_code=400, detail="Link your Kin ID session token first.")
+    now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    try:
+        kin_adapter.checkin(token)
+        state = update_kin_state(
+            user.uid,
+            {"last_checkin_at": now_iso, "last_error": ""},
+        )
+        record_kin_history(user.uid, "checkin", "Success")
+        return {"ok": True, "status": _build_kin_status_payload(state)}
+    except kin_adapter.KinApiError as exc:
+        update_kin_state(user.uid, {"last_error": str(exc)})
+        record_kin_history(user.uid, "checkin", "Failed", error=str(exc))
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/cron/kin-auto-mint")
+def api_cron_kin_auto_mint(
+    x_cron_secret: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Hourly cron handler driving the 6-hour Kin ID mining start/share loop."""
+    if not settings.cron_secret or x_cron_secret != settings.cron_secret:
+        raise HTTPException(status_code=401, detail="Invalid X-Cron-Secret.")
+
+    now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    started = 0
+    stopped = 0
+    skipped = 0
+    failed = 0
+
+    for entry in list_linked_kin_users():
+        uid = entry["uid"]
+        state = entry["state"]
+        if not state.get("auto_mint_enabled", True):
+            skipped += 1
+            continue
+
+        is_mining = bool(state.get("is_miner_active"))
+        last_mined_at = str(state.get("last_mined_at") or "")
+        timing = kin_adapter.compute_cycle_timing(last_mined_at, is_mining)
+        if not timing["cycle_ready"]:
+            skipped += 1
+            continue
+
+        try:
+            token = get_decrypted_kin_token(uid)
+            if not token:
+                skipped += 1
+                continue
+
+            if not is_mining:
+                kin_adapter.start_mining(token)
+                update_kin_state(
+                    uid,
+                    {"is_miner_active": True, "last_mined_at": now_iso, "last_error": ""},
+                )
+                record_kin_history(uid, "auto_mining_start", "Success")
+                started += 1
+            else:
+                kin_adapter.share_mining(token)
+                updates: dict[str, Any] = {
+                    "is_miner_active": False,
+                    "last_synced_at": now_iso,
+                    "last_error": "",
+                }
+                try:
+                    stats = kin_adapter.get_stats(token)
+                    if stats.get("balance") is not None:
+                        updates["current_balance"] = stats["balance"]
+                    if stats.get("mining_rate") is not None:
+                        updates["mining_rate_per_hr"] = stats["mining_rate"]
+                except kin_adapter.KinApiError:
+                    pass
+                update_kin_state(uid, updates)
+                record_kin_history(uid, "auto_mining_share", "Success")
+                stopped += 1
+        except Exception as exc:
+            err = str(exc)[:200]
+            update_kin_state(uid, {"last_error": err})
+            record_kin_history(
+                uid,
+                "auto_mining_share" if is_mining else "auto_mining_start",
+                "Failed",
+                error=err,
+            )
+            failed += 1
+
+    return {
+        "ok": failed == 0,
+        "started": started,
+        "stopped": stopped,
+        "skipped": skipped,
+        "failed": failed,
+        "checked_at": now_iso,
+    }

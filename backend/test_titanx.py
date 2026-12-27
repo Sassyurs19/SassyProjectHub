@@ -320,7 +320,9 @@ class ProjectIsolationTests(TestCase):
         titanx_ref.collection.return_value = titanx_accts
 
         projects_coll = MagicMock()
-        projects_coll.document.side_effect = {"4dlabs": fourd_ref, "titanx": titanx_ref}.__getitem__
+        kin_ref = MagicMock()
+        kin_ref.get.return_value.exists = False
+        projects_coll.document.side_effect = {"4dlabs": fourd_ref, "titanx": titanx_ref, "kin-id": kin_ref}.__getitem__
 
         p1 = MagicMock(id="chrome_1")
         profiles_coll = MagicMock()

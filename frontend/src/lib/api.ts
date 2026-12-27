@@ -29,6 +29,10 @@ export interface ProjectSummary {
   total_volume?: number;
   total_balance_usdcx?: number;
   logged_in_count?: number;
+  kin_linked?: boolean;
+  kin_is_mining?: boolean;
+  kin_balance?: number;
+  kin_last_mined_at?: string;
 }
 
 export interface AccountRow {
@@ -755,4 +759,74 @@ export function fetchWalletBalances(slug?: string, refresh = false) {
   if (refresh) qs.set("refresh", "true");
   const suffix = qs.toString() ? `?${qs.toString()}` : "";
   return apiFetch<WalletBalancesResponse>(`/api/wallets/balances${suffix}`);
+}
+
+export interface KinStatusResponse {
+  linked: boolean;
+  isMining: boolean;
+  balance: number;
+  miningRate: number | null;
+  lastMinedAt: string;
+  lastCheckinAt: string;
+  nextCheckIn: string;
+  nextMintInSeconds: number;
+  cycleReady: boolean;
+  cycleHours: number;
+  autoMintEnabled: boolean;
+  accountLabel: string;
+  lastSyncedAt: string;
+  lastError: string;
+  authProvider: string;
+}
+
+export interface KinBalanceResponse {
+  linked: boolean;
+  balance: number;
+  miningRate: number | null;
+  isMining: boolean;
+  source: string;
+  syncedAt: string;
+  error: string;
+}
+
+export function fetchKinStatus(refresh = false) {
+  return apiFetch<KinStatusResponse>(`/api/kin/status${refresh ? "?refresh=true" : ""}`);
+}
+
+export function fetchKinBalance() {
+  return apiFetch<KinBalanceResponse>("/api/kin/balance");
+}
+
+export function linkKinSession(payload: {
+  session_token: string;
+  account_label?: string;
+  auto_mint_enabled?: boolean;
+}) {
+  return apiFetch<KinStatusResponse>("/api/kin/link-session", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function unlinkKinSession() {
+  return apiFetch<KinStatusResponse>("/api/kin/session", { method: "DELETE" });
+}
+
+export function startKinMining() {
+  return apiFetch<{ ok: boolean; status: KinStatusResponse }>("/api/kin/start-mining", {
+    method: "POST",
+  });
+}
+
+export function stopKinMining() {
+  return apiFetch<{ ok: boolean; status: KinStatusResponse }>("/api/kin/stop-mining", {
+    method: "POST",
+  });
+}
+
+export function triggerKinCheckin() {
+  return apiFetch<{ ok: boolean; status: KinStatusResponse }>("/api/kin/checkin", {
+    method: "POST",
+  });
 }

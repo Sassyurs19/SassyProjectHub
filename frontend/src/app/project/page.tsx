@@ -7,6 +7,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import { ArrowLeft, Ban, Plus, RefreshCw, ShieldCheck, Trash2, Zap } from "lucide-react";
 import { RunPanel } from "@/components/RunPanel";
 import { ImportCsvModal } from "@/components/ImportCsvModal";
+import { KinMinerDashboard } from "@/components/KinMinerDashboard";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { Navbar } from "@/components/Navbar";
 import { ProfileDrawer } from "@/components/ProfileDrawer";
@@ -345,6 +346,7 @@ function ProjectWorkspaceInner() {
 
   const project = workspace?.project;
   const isTitanX = project?.adapter === "titanx" || slug.toLowerCase() === "titanx";
+  const isKin = project?.adapter === "kin" || slug.toLowerCase() === "kin-id";
   const busy = buzzingAll || verifyingAll || !!buzzingSingleId || deleting;
   const selected = checkedIds.size;
   const completed = accounts.length - readyToBuzzCount;
@@ -354,7 +356,9 @@ function ProjectWorkspaceInner() {
   return (
     <div className="min-h-screen">
       <Navbar user={user} />
-      {isTitanX ? (
+      {isKin ? (
+        <KinMinerDashboard />
+      ) : isTitanX ? (
         <main className="hub-main">
           <div className="mx-auto max-w-md rounded-2xl border border-zinc-800/80 bg-[#050505]/95 p-8 text-center">
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-400">

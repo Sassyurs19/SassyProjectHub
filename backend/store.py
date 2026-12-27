@@ -169,6 +169,24 @@ def touch_user_and_seed_defaults(uid: str, email: str, name: str) -> None:
         )
     _enroll_missing_profiles(db, uref, titanx_proj, "TESTNET", is_titanx=True)
 
+    kin_proj = uref.collection("projects").document("kin-id")
+    if not kin_proj.get().exists:
+        kin_proj.set(
+            {
+                "slug": "kin-id",
+                "name": "Kin ID",
+                "description": "Kin Identity (com.kin.id) 6-hour auto-mining, daily check-in & live balance dashboard.",
+                "chain": "Kin Identity",
+                "contract_address": "",
+                "adapter": "kin",
+                "default_region": "GLOBAL",
+                "points_per_checkin": 0,
+                "reminder_enabled": False,
+                "reminder_hour_utc": 2,
+                "created_at": _utc_iso(),
+            }
+        )
+
 
 def _wallet_ready(data: dict[str, Any]) -> bool:
     return bool(data.get("has_private_key") and data.get("encrypted_private_key")
@@ -200,6 +218,35 @@ def list_projects(uid: str) -> list[dict[str, Any]]:
         slug = pdata.get("slug") or pdoc.id
         adapter_name = (pdata.get("adapter") or "custom").strip().lower()
         is_titanx = adapter_name == "titanx" or slug == "titanx"
+        is_kin = adapter_name == "kin" or slug == "kin-id"
+        if is_kin:
+            kin_state = (uref.collection("kin_miner").document("state").get().to_dict() or {})
+            kin_linked = bool(kin_state.get("has_kin_session"))
+            kin_active = bool(kin_state.get("is_miner_active"))
+            kin_bal = round(float(kin_state.get("current_balance") or 0.0), 4)
+            projects_out.append(
+                {
+                    "slug": slug,
+                    "name": pdata.get("name", slug),
+                    "description": pdata.get("description", ""),
+                    "chain": pdata.get("chain", "Kin Identity"),
+                    "contract_address": "",
+                    "adapter": "kin",
+                    "default_region": "GLOBAL",
+                    "points_per_checkin": 0,
+                    "reminder_enabled": False,
+                    "reminder_hour_utc": 2,
+                    "total_accounts": 1 if kin_linked else 0,
+                    "checked_in_today": 1 if (kin_state.get("last_checkin_at") or "").startswith(today) else 0,
+                    "pending_today": 0 if (kin_state.get("last_checkin_at") or "").startswith(today) else (1 if kin_linked else 0),
+                    "total_score": kin_bal,
+                    "kin_linked": kin_linked,
+                    "kin_is_mining": kin_active,
+                    "kin_balance": kin_bal,
+                    "kin_last_mined_at": kin_state.get("last_mined_at", ""),
+                }
+            )
+            continue
         accounts = [adoc.to_dict() or {} for adoc in pdoc.reference.collection("accounts").stream() if adoc.id in ready]
         enabled_accounts = [a for a in accounts if a.get("enabled", True)]
         if is_titanx:
@@ -254,7 +301,7 @@ def list_projects(uid: str) -> list[dict[str, Any]]:
             )
         projects_out.append(proj_summary)
 
-    projects_out.sort(key=lambda item: (item["slug"] != "4dlabs", item["slug"] != "titanx", item["name"].lower()))
+    projects_out.sort(key=lambda item: (item["slug"] != "4dlabs", item["slug"] != "kin-id", item["slug"] != "titanx", item["name"].lower()))
     return projects_out
 
 
@@ -1493,6 +1540,8 @@ def get_analysis_overview(uid: str) -> dict[str, Any]:
     titanx_fees_usdcx = 0.0
 
     for item in history:
+        if item.get("project_slug") == "kin-id":
+            continue
         is_tx = item.get("project_slug") == "titanx" or bool(item.get("action"))
         status_val = item.get("status", "")
         ts_date = (item.get("timestamp") or "")[:10]
@@ -1643,3 +1692,114 @@ def collect_pending_reminders() -> list[dict[str, Any]]:
                     }
                 )
     return alerts
+
+
+# ---------------------------------------------------------------------------
+# Kin ID (com.kin.id) encrypted session & 6-hour auto-mint Firestore storage
+# ---------------------------------------------------------------------------
+
+
+def _kin_state_ref(db, uid: str):
+    return _user_ref(db, uid).collection("kin_miner").document("state")
+
+
+def get_kin_state(uid: str) -> dict[str, Any]:
+    db = get_firestore_client()
+    return _kin_state_ref(db, uid).get().to_dict() or {}
+
+
+def get_decrypted_kin_token(uid: str) -> str:
+    state = get_kin_state(uid)
+    enc = state.get("encrypted_kin_session_token") or ""
+    if not enc:
+        return ""
+    return decrypt_secret(get_settings().master_encryption_key, uid, enc)
+
+
+def save_kin_session(
+    uid: str,
+    raw_token: str,
+    account_label: str = "",
+    auto_mint_enabled: bool = True,
+) -> dict[str, Any]:
+    token = (raw_token or "").strip()
+    if not token:
+        raise ValueError("Kin ID session token is required.")
+    secret = get_settings().master_encryption_key
+    if not secret:
+        raise ValueError("MASTER_ENCRYPTION_KEY is not configured on the server.")
+    encrypted = encrypt_secret(secret, uid, token)
+    db = get_firestore_client()
+    ref = _kin_state_ref(db, uid)
+    updates = {
+        "encrypted_kin_session_token": encrypted,
+        "has_kin_session": True,
+        "kin_account_label": account_label or "Linked Kin ID",
+        "auto_mint_enabled": bool(auto_mint_enabled),
+        "last_error": "",
+        "updated_at": _utc_iso(),
+    }
+    ref.set(updates, merge=True)
+    return ref.get().to_dict() or updates
+
+
+def clear_kin_session(uid: str) -> None:
+    db = get_firestore_client()
+    _kin_state_ref(db, uid).set(
+        {
+            "encrypted_kin_session_token": "",
+            "has_kin_session": False,
+            "is_miner_active": False,
+            "auto_mint_enabled": False,
+            "last_error": "",
+            "updated_at": _utc_iso(),
+        },
+        merge=True,
+    )
+
+
+def update_kin_state(uid: str, updates: dict[str, Any]) -> dict[str, Any]:
+    db = get_firestore_client()
+    ref = _kin_state_ref(db, uid)
+    payload = {**updates, "updated_at": _utc_iso()}
+    ref.set(payload, merge=True)
+    return ref.get().to_dict() or payload
+
+
+def record_kin_history(
+    uid: str,
+    action: str,
+    status: str,
+    *,
+    error: str = "",
+    score_delta: float = 0.0,
+) -> None:
+    db = get_firestore_client()
+    uref = _user_ref(db, uid)
+    pdoc = uref.collection("projects").document("kin-id")
+    pdoc.collection("history").add(
+        {
+            "profile_id": "kin-main",
+            "profile_name": f"Kin ID ({action})",
+            "metamask_address": "",
+            "region": "GLOBAL",
+            "action": action,
+            "status": status,
+            "tx_hash": "",
+            "fee_bnb": "0",
+            "score_delta": score_delta,
+            "error": error[:220] if error else "",
+            "timestamp": _utc_iso(),
+        }
+    )
+
+
+def list_linked_kin_users() -> list[dict[str, Any]]:
+    """Return all users with an encrypted Kin ID session linked and auto-mint enabled."""
+    db = get_firestore_client()
+    linked: list[dict[str, Any]] = []
+    for udoc in db.collection("users").stream():
+        state = udoc.reference.collection("kin_miner").document("state").get().to_dict() or {}
+        if state.get("has_kin_session") and state.get("encrypted_kin_session_token"):
+            linked.append({"uid": udoc.id, "state": state})
+    return linked
