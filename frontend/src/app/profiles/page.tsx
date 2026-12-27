@@ -228,7 +228,7 @@ export default function ProfilesPage() {
                     </div>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/60] pt-2.5 font-[family-name:var(--font-mono)] text-[10px]">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/60 pt-2.5 font-[family-name:var(--font-mono)] text-[10px]">
                     <span className="text-zinc-400">
                       {shortAddr(prof.metamask_address)}
                     </span>
