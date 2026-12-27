@@ -22,10 +22,11 @@ export function ProjectLogo({
   }
   if (normSlug === "kin-id" || normAdapter === "kin") {
     return (
-      <svg viewBox="0 0 24 24" fill="none" aria-label={name} className={className}>
-        <circle cx="12" cy="12" r="9.5" stroke="white" strokeWidth="1.6" />
-        <path d="M8.5 7.5v9M15.5 7.5L9.8 12l5.7 4.5" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+      <img
+        src="/kin-logo.png"
+        alt={name}
+        className="h-full w-full rounded-md object-cover"
+      />
     );
   }
   return (
