@@ -123,3 +123,11 @@ class KinIdTests(TestCase):
         self.assertEqual(out["balance"], 12.5)
         self.assertNotIn("SUPER_SECRET_CIPHERTEXT", str(out))
         self.assertNotIn("encrypted_kin_session_token", out)
+
+    def test_parse_leaderboard_shapes(self):
+        parsed = kin.parse_kin_leaderboard(
+            {"myRank": 14, "myPoints": 225.5, "leaderboard": [{"name": "a"}, {"name": "b"}]}
+        )
+        self.assertEqual(parsed["rank"], 14)
+        self.assertEqual(parsed["points"], 225.5)
+        self.assertEqual(parsed["entries_count"], 2)

@@ -1,6 +1,7 @@
 """FastAPI backend for the 4DLabs Multi-Project Web3 Hub (Local + Render)."""
 
 import json
+import logging
 import random
 import time
 from typing import Any, Literal
@@ -1904,9 +1905,10 @@ def api_kin_leaderboard(
     if not token:
         raise HTTPException(status_code=400, detail="Link your Kin ID session token first.")
     try:
-        data = kin_adapter.get_leaderboard(token)
-        return {"ok": True, "leaderboard": data}
+        res = kin_adapter.get_leaderboard(token)
+        return {"ok": True, "leaderboard": res["raw"], "parsed": res["parsed"]}
     except kin_adapter.KinApiError as exc:
+        logging.getLogger("kin").warning("Leaderboard fetch failed for uid=%s: %s", user.uid, exc)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
@@ -1958,6 +1960,7 @@ def api_cron_kin_auto_mint(
                     checked_in += 1
                 except Exception as ci_exc:
                     ci_err = str(ci_exc)[:200]
+                    logging.getLogger("kin").warning("Kin auto-checkin failed for uid=%s: %s", uid, ci_err)
                     update_kin_state(uid, {"last_error": ci_err})
                     record_kin_history(uid, "auto_checkin", "Failed", error=ci_err)
                     failed += 1
@@ -1993,6 +1996,12 @@ def api_cron_kin_auto_mint(
                 stopped += 1
         except Exception as exc:
             err = str(exc)[:200]
+            logging.getLogger("kin").warning(
+                "Kin auto-mint %s failed for uid=%s: %s",
+                "share" if is_mining else "start",
+                uid,
+                err,
+            )
             update_kin_state(uid, {"last_error": err})
             record_kin_history(
                 uid,

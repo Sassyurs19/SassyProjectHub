@@ -8,9 +8,12 @@ Better-Auth-style session endpoints (`/api/auth/get-session`) and protected
 import base64
 from datetime import datetime, timezone
 import json
+import logging
 from typing import Any
 
 import httpx
+
+logger = logging.getLogger("kin")
 
 KIN_BASE_URL = "https://api.kinidentity.com"
 LOGTO_ISSUER = "https://auth.kinidentity.com/oidc"
@@ -182,9 +185,35 @@ def get_session(session_token: str) -> dict[str, Any]:
     }
 
 
-def get_leaderboard(session_token: str) -> Any:
+def parse_kin_leaderboard(payload: Any) -> dict[str, Any]:
+    """Best-effort extractor for Kin ID rank/points from /api/leaderboard responses."""
+    rank = _to_float_or_none(
+        _extract_nested(payload, ("rank", "my_rank", "myRank", "position", "userRank"))
+    )
+    points = _to_float_or_none(
+        _extract_nested(payload, ("points", "score", "balance", "total_points", "totalPoints", "myPoints"))
+    )
+    entries: list[Any] = []
+    if isinstance(payload, list):
+        entries = payload[:25]
+    elif isinstance(payload, dict):
+        for key in ("leaderboard", "entries", "items", "data", "ranks", "users"):
+            val = payload.get(key)
+            if isinstance(val, list):
+                entries = val[:25]
+                break
+    return {
+        "rank": int(rank) if rank is not None else None,
+        "points": points,
+        "entries_count": len(entries),
+        "raw_keys": sorted(payload.keys()) if isinstance(payload, dict) else [],
+    }
+
+
+def get_leaderboard(session_token: str) -> dict[str, Any]:
     """Call GET /api/leaderboard (confirmed active endpoint requiring auth)."""
-    return _request("GET", LEADERBOARD_PATH, session_token)
+    raw = _request("GET", LEADERBOARD_PATH, session_token)
+    return {"raw": raw, "parsed": parse_kin_leaderboard(raw)}
 
 
 def get_stats(session_token: str) -> dict[str, Any]:
