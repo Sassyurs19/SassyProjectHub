@@ -168,6 +168,51 @@ body {
   animation: drift-beam 9s linear infinite;
 }
 
+.hub-app-shell {
+  transition: opacity 420ms ease;
+}
+
+html[data-intro-playing="true"] .hub-app-shell {
+  opacity: 0;
+  pointer-events: none;
+}
+
+html[data-intro-playing="true"] [data-hub-loader] {
+  opacity: 0;
+}
+
+@keyframes hub-loader-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-hub-loader-in {
+  animation: hub-loader-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-hub-loader-in,
+  .animate-float-slow,
+  .animate-pulse-ring,
+  .animate-scan-bar,
+  .animate-float-logo,
+  .animate-shadow-pulse,
+  .animate-spin-slow,
+  .animate-spin-reverse-slow,
+  .animate-drift-beam {
+    animation: none;
+  }
+  .hub-app-shell {
+    transition: none;
+  }
+}
+
 @layer components {
   .hub-main { @apply mx-auto max-w-6xl space-y-5 px-4 pb-28 pt-6 sm:px-6 sm:pt-9; }
   .hub-head { @apply flex flex-wrap items-center justify-between gap-3; }

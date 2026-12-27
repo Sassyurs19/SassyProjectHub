@@ -5,6 +5,7 @@ import { LOADER_MEDIA_CLASS, LOADER_OVERLAY_CLASS } from "./LoadingScreen";
 
 const INTRO_SESSION_KEY = "hub_opening_intro_seen";
 const INTRO_DURATION_MS = 2150;
+const INTRO_FADE_MS = 420;
 
 export function OpeningIntro() {
   const [phase, setPhase] = useState<"hidden" | "playing" | "fading">("hidden");
@@ -25,8 +26,10 @@ export function OpeningIntro() {
     } catch {
       // ignore storage errors
     }
+    // Reveal the app shell in sync with the intro fade-out over the live background.
+    delete document.documentElement.dataset.introPlaying;
     setPhase("fading");
-    hideTimerRef.current = window.setTimeout(() => setPhase("hidden"), 500);
+    hideTimerRef.current = window.setTimeout(() => setPhase("hidden"), INTRO_FADE_MS);
   }, []);
 
   const startFinishTimer = useCallback(() => {
@@ -37,21 +40,28 @@ export function OpeningIntro() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
-      if (sessionStorage.getItem(INTRO_SESSION_KEY) === "1") return;
+      if (sessionStorage.getItem(INTRO_SESSION_KEY) === "1") {
+        delete document.documentElement.dataset.introPlaying;
+        return;
+      }
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         sessionStorage.setItem(INTRO_SESSION_KEY, "1");
+        delete document.documentElement.dataset.introPlaying;
         return;
       }
     } catch {
+      delete document.documentElement.dataset.introPlaying;
       return;
     }
 
+    document.documentElement.dataset.introPlaying = "true";
     setPhase("playing");
     const fallback = window.setTimeout(finish, 3400);
     return () => {
       window.clearTimeout(fallback);
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
       if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current);
+      delete document.documentElement.dataset.introPlaying;
     };
   }, [finish]);
 
@@ -67,14 +77,10 @@ export function OpeningIntro() {
   return (
     <div
       aria-hidden="true"
-      className={`${LOADER_OVERLAY_CLASS} z-[100] bg-black transition-opacity duration-500 ${
+      className={`${LOADER_OVERLAY_CLASS} z-[100] bg-transparent transition-opacity duration-[420ms] ${
         phase === "fading" ? "opacity-0" : "opacity-100"
       }`}
     >
-      {/* Match the exact website dot-matrix theme & ambient glow */}
-      <div className="bg-nothing-dots pointer-events-none absolute inset-0 opacity-65" />
-      <div className="pointer-events-none absolute -top-48 left-1/2 h-[460px] w-[900px] -translate-x-1/2 rounded-full bg-zinc-400/[0.04] blur-3xl" />
-
       <img
         ref={imgRef}
         src="/opening-intro-v3.webp"
@@ -82,7 +88,7 @@ export function OpeningIntro() {
         draggable={false}
         onLoad={startFinishTimer}
         onError={finish}
-        className={LOADER_MEDIA_CLASS}
+        className={`${LOADER_MEDIA_CLASS} animate-hub-loader-in`}
       />
     </div>
   );

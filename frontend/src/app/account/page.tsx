@@ -74,7 +74,7 @@ export default function UserAccountPage() {
   }
 
   if (loading) {
-    return <LoadingScreen title="PROJECT HUB" subtitle="LOADING USER PROFILE..." />;
+    return <LoadingScreen />;
   }
 
   const kpis = analysis?.kpis;

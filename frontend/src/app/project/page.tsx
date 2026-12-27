@@ -342,7 +342,7 @@ function ProjectWorkspaceInner() {
   }
 
   if (loading) {
-    return <LoadingScreen title="PROJECT HUB" subtitle={`LOADING ${slug.toUpperCase()}...`} />;
+    return <LoadingScreen />;
   }
 
   const project = workspace?.project;
@@ -507,11 +507,7 @@ function ProjectWorkspaceInner() {
 
 export default function ProjectWorkspacePage() {
   return (
-    <Suspense
-      fallback={
-        <LoadingScreen title="PROJECT HUB" subtitle="INITIALIZING WORKSPACE..." />
-      }
-    >
+    <Suspense fallback={<LoadingScreen />}>
       <ProjectWorkspaceInner />
     </Suspense>
   );

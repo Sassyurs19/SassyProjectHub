@@ -20,17 +20,24 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <head>
+        <link rel="preload" as="image" href="/opening-intro-v3.webp" type="image/webp" />
+        <link rel="preload" as="image" href="/loading-loop-v3.webp" type="image/webp" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
           href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
           rel="stylesheet"
         />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{if(sessionStorage.getItem("hub_opening_intro_seen")!=="1"&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches){document.documentElement.dataset.introPlaying="true";}}catch(e){}})();`,
+          }}
+        />
       </head>
       <body className="min-h-screen bg-black text-white antialiased selection:bg-white selection:text-black">
         <OpeningIntro />
         <RenderHeroBackground />
-        <div className="relative z-10 min-h-screen">{children}</div>
+        <div className="hub-app-shell relative z-10 min-h-screen">{children}</div>
       </body>
     </html>
   );

@@ -113,7 +113,7 @@ export default function ProfilesPage() {
   }, [profiles, selectedId]);
 
   if (loading) {
-    return <LoadingScreen title="PROJECT HUB" subtitle="LOADING PROFILES..." />;
+    return <LoadingScreen />;
   }
 
   return (

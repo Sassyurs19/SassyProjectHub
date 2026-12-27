@@ -73,12 +73,7 @@ export default function LandingPage() {
   }
 
   if (checking) {
-    return (
-      <LoadingScreen
-        title="PROJECT HUB"
-        subtitle="INITIALIZING CLOUD CONSOLE..."
-      />
-    );
+    return <LoadingScreen />;
   }
 
   return (

@@ -105,7 +105,7 @@ export default function ProjectsHubPage() {
   }
 
   if (loading) {
-    return <LoadingScreen title="PROJECT HUB" subtitle="LOADING PROJECTS..." />;
+    return <LoadingScreen />;
   }
 
   const checkinProjects = projects.filter(
