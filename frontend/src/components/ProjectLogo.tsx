@@ -25,7 +25,7 @@ export function ProjectLogo({
       <img
         src="/kin-logo.png"
         alt={name}
-        className="h-full w-full rounded-md object-cover"
+        className={className}
       />
     );
   }
