@@ -23,7 +23,7 @@ export function ProjectLogo({
   if (normSlug === "kin-id" || normAdapter === "kin") {
     return (
       <img
-        src="/kin-logo.png"
+        src="/kin-logo-bw.png"
         alt={name}
         className={className}
       />
