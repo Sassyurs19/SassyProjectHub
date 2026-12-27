@@ -237,7 +237,7 @@ export default function ProfilesPage() {
                         <KeyRound className="h-3 w-3" /> SAVED
                       </span>
                     ) : (
-                      <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-300">
+                      <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-sky-300">
                         MISSING KEY
                       </span>
                     )}
@@ -290,7 +290,7 @@ export default function ProfilesPage() {
                               <KeyRound className="h-3 w-3" /> SAVED
                             </span>
                           ) : (
-                            <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] text-amber-300">
+                            <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] text-sky-300">
                               MISSING
                             </span>
                           )}

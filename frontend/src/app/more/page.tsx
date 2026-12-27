@@ -8,7 +8,7 @@ const tools = [
     color: "bg-violet-400/10 text-violet-300" },
   { title: "Gas Distributor", href: "/more/gas-distributor", icon: Fuel,
     description: "Preview and distribute BNB with Multi-Hop Jumbled Relay.",
-    color: "bg-amber-400/10 text-amber-300" },
+    color: "bg-cyan-400/10 text-cyan-300" },
 ];
 
 export default function MorePage() {

@@ -299,7 +299,7 @@ export function KinMinerDashboard() {
                     ? "border-zinc-700 bg-zinc-900 text-zinc-400"
                     : isMining
                       ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
-                      : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                      : "border-sky-500/30 bg-sky-500/10 text-sky-300"
                 }`}
               >
                 <span
@@ -308,7 +308,7 @@ export function KinMinerDashboard() {
                       ? "bg-zinc-500"
                       : isMining
                         ? "animate-pulse bg-emerald-400"
-                        : "bg-amber-400"
+                        : "bg-sky-400"
                   }`}
                 />
                 {!linked ? "Not Linked" : isMining ? "Mining Active" : "Idle"}
@@ -345,7 +345,7 @@ export function KinMinerDashboard() {
       )}
 
       {status?.lastError && !notice && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+        <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-2.5 text-xs text-sky-200">
           Last sync warning: {status.lastError}
         </div>
       )}

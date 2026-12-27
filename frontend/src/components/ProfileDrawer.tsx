@@ -192,7 +192,7 @@ export function ProfileDrawer({
                       <CheckCircle2 className="h-4 w-4" /> Checked In ({account.region})
                     </span>
                   ) : (
-                    <span className="text-sm font-semibold text-amber-300">
+                    <span className="text-sm font-semibold text-sky-300">
                       Pending Today ({account.region})
                     </span>
                   )}
@@ -333,7 +333,7 @@ export function ProfileDrawer({
             className={`rounded-xl border p-4 ${
               account.has_private_key
                 ? "border-emerald-500/40 bg-emerald-500/5"
-                : "border-amber-500/35 bg-amber-500/5"
+                : "border-sky-500/35 bg-sky-500/5"
             }`}
           >
             <div className="mb-2 flex items-center justify-between">
@@ -346,7 +346,7 @@ export function ProfileDrawer({
                   <KeyRound className="h-3 w-3" /> KEY SAVED
                 </span>
               ) : (
-                <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold text-amber-300">
+                <span className="rounded-full bg-sky-500/20 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold text-sky-300">
                   MISSING KEY
                 </span>
               )}

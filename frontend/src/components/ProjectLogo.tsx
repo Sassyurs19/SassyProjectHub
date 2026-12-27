@@ -13,19 +13,20 @@ export function ProjectLogo({
 }) {
   const normSlug = slug.toLowerCase();
   const normAdapter = (adapter || "").toLowerCase();
+  const bwClass = `${className} grayscale contrast-125`;
 
   if (normSlug === "4dlabs" || normAdapter === "4dlabs") {
-    return <img src="/4dlabs-logo.png" alt={name} className={className} />;
+    return <img src="/4dlabs-logo.png" alt={name} className={bwClass} />;
   }
   if (normSlug === "titanx" || normAdapter === "titanx") {
-    return <img src="/titanx-logo.svg" alt={name} className={className} />;
+    return <img src="/titanx-logo.svg" alt={name} className={bwClass} />;
   }
   if (normSlug === "kin-id" || normAdapter === "kin") {
     return (
       <img
         src="/kin-logo-bw.png"
         alt={name}
-        className={className}
+        className={bwClass}
       />
     );
   }

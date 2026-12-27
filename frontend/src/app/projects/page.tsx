@@ -156,7 +156,7 @@ export default function ProjectsHubPage() {
           />
           <StatCard
             icon={<Sparkles size={18} />}
-            iconTone="bg-amber-400/10 text-amber-300"
+            iconTone="bg-indigo-400/10 text-indigo-300"
             label="4DLabs Score"
             value={`${totalScoreAll.toLocaleString()} pts`}
           />
@@ -218,7 +218,7 @@ export default function ProjectsHubPage() {
                     ? "bg-zinc-800 text-zinc-300"
                     : proj.kin_is_mining
                       ? "bg-emerald-400/10 text-emerald-300"
-                      : "bg-amber-400/10 text-amber-300"
+                      : "bg-sky-400/10 text-sky-300"
                 }`}
               >
                 {!proj.kin_linked ? "Setup needed" : proj.kin_is_mining ? "Mining" : "Idle"}
@@ -239,13 +239,7 @@ export default function ProjectsHubPage() {
               />
             );
 
-            const logoBg = isKin
-              ? "bg-sky-400/10"
-              : is4D
-                ? "bg-emerald-400/10"
-                : isTitanX
-                  ? "bg-zinc-900"
-                  : "bg-violet-400/10";
+            const logoBg = "border border-zinc-800/80 bg-zinc-900";
 
             return (
               <section
@@ -300,7 +294,7 @@ export default function ProjectsHubPage() {
                           ? "Season 1 done"
                           : `Season 1 · ${fourDRoadmap.s1.days}d left`}
                       </span>
-                      <span className="rounded-full bg-amber-400/10 px-3 py-1 text-xs text-amber-300">
+                      <span className="rounded-full bg-indigo-400/10 px-3 py-1 text-xs text-indigo-300">
                         {fourDRoadmap.token.ended
                           ? "$4D launch window"
                           : `$4D TGE · ${fourDRoadmap.token.days}d`}

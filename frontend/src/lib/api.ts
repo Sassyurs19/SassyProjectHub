@@ -860,3 +860,18 @@ export function triggerKinCheckin() {
     method: "POST",
   });
 }
+
+export interface KinLeaderboardResponse {
+  ok: boolean;
+  leaderboard: unknown;
+  parsed: {
+    rank: number | null;
+    points: number | null;
+    entries_count: number;
+    raw_keys: string[];
+  };
+}
+
+export function fetchKinLeaderboard() {
+  return apiFetch<KinLeaderboardResponse>("/api/kin/leaderboard");
+}

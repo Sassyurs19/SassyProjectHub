@@ -74,7 +74,7 @@ function ReferralTools() {
           } catch { setCopy("Select link to copy"); }
         }}>{copy}</button>
       </div>
-      ) : <p role="alert" className="text-amber-300">Enter a code or an https://dapp.4dlabs.space/join/ link.</p>}
+      ) : <p role="alert" className="text-sky-300">Enter a code or an https://dapp.4dlabs.space/join/ link.</p>}
       <p className="text-zinc-400">New users complete signup on 4DLabs. Check for their user ID and join date in the{" "}
         <a className="underline" href="https://dapp.4dlabs.space/referral" target="_blank" rel="noreferrer">4DLabs referred users list</a>.
         {" "}This page does not verify individual signups.

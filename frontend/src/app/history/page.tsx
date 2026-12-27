@@ -357,7 +357,7 @@ export default function HistoryPage() {
           />
           <StatCard
             icon={<Fuel size={18} />}
-            iconTone="bg-amber-400/10 text-amber-300"
+            iconTone="bg-cyan-400/10 text-cyan-300"
             label={feeCardLabel}
             value={feeCardValue}
           />
@@ -462,7 +462,7 @@ export default function HistoryPage() {
                 : overallStatus === "Failed"
                   ? "bg-rose-400/10 text-rose-300"
                   : overallStatus === "Partial"
-                    ? "bg-amber-400/10 text-amber-300"
+                    ? "bg-sky-400/10 text-sky-300"
                     : "bg-zinc-800 text-zinc-300";
 
             const IconComponent =
