@@ -16,11 +16,8 @@ import {
 } from "lucide-react";
 
 import {
-  exchangeKinPkceCode,
   fetchKinBalance,
-  fetchKinOidcConfig,
   fetchKinStatus,
-  KinOidcConfigResponse,
   KinStatusResponse,
   linkKinSession,
   startKinMining,
@@ -29,30 +26,6 @@ import {
   unlinkKinSession,
 } from "@/lib/api";
 import { ProjectLogo } from "@/components/ProjectLogo";
-
-const PKCE_VERIFIER_KEY = "kin_pkce_code_verifier";
-const PKCE_STATE_KEY = "kin_pkce_state";
-const PKCE_REDIRECT_KEY = "kin_pkce_redirect_uri";
-
-function base64UrlEncode(bytes: Uint8Array): string {
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-async function generatePkcePair(): Promise<{ verifier: string; challenge: string; state: string }> {
-  const verifierBytes = new Uint8Array(32);
-  const stateBytes = new Uint8Array(16);
-  crypto.getRandomValues(verifierBytes);
-  crypto.getRandomValues(stateBytes);
-  const verifier = base64UrlEncode(verifierBytes);
-  const state = base64UrlEncode(stateBytes);
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-  const challenge = base64UrlEncode(new Uint8Array(digest));
-  return { verifier, challenge, state };
-}
 
 function formatCountdown(totalSec: number): string {
   if (totalSec <= 0) return "Ready now";
@@ -65,7 +38,6 @@ function formatCountdown(totalSec: number): string {
 
 export function KinMinerDashboard() {
   const [status, setStatus] = useState<KinStatusResponse | null>(null);
-  const [oidcConfig, setOidcConfig] = useState<KinOidcConfigResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -124,80 +96,6 @@ export function KinMinerDashboard() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, []);
-
-  // Fetch OIDC config and handle PKCE redirect callback (?code=...&state=...)
-  useEffect(() => {
-    fetchKinOidcConfig()
-      .then((cfg) => setOidcConfig(cfg))
-      .catch(() => {});
-
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get("code");
-    const returnedState = params.get("state");
-    if (!code) return;
-
-    const savedState = sessionStorage.getItem(PKCE_STATE_KEY);
-    const verifier = sessionStorage.getItem(PKCE_VERIFIER_KEY);
-    const redirectUri = sessionStorage.getItem(PKCE_REDIRECT_KEY) || undefined;
-    sessionStorage.removeItem(PKCE_STATE_KEY);
-    sessionStorage.removeItem(PKCE_VERIFIER_KEY);
-    sessionStorage.removeItem(PKCE_REDIRECT_KEY);
-    window.history.replaceState(null, "", "/project?slug=kin-id");
-
-    if (!verifier || (savedState && returnedState !== savedState)) {
-      setNotice({ type: "err", text: "Kin ID OAuth state mismatch. Please try connecting again." });
-      return;
-    }
-
-    setBusyAction("oidc");
-    setNotice(null);
-    exchangeKinPkceCode({ code, code_verifier: verifier, redirect_uri: redirectUri })
-      .then((res) => {
-        setStatus(res);
-        setTickSec(res.nextMintInSeconds || 0);
-        setNotice({ type: "ok", text: "Connected with Kin ID via Logto OIDC (PKCE)." });
-      })
-      .catch((err) => {
-        setNotice({
-          type: "err",
-          text: err instanceof Error ? err.message : "Failed to complete Kin ID OIDC login.",
-        });
-      })
-      .finally(() => setBusyAction(null));
-  }, []);
-
-  async function handleConnectOidc() {
-    if (!oidcConfig?.enabled || !oidcConfig.clientId) return;
-    setBusyAction("oidc");
-    setNotice(null);
-    try {
-      const { verifier, challenge, state } = await generatePkcePair();
-      const redirectUri = oidcConfig.redirectUri || `${window.location.origin}/project?slug=kin-id`;
-      sessionStorage.setItem(PKCE_VERIFIER_KEY, verifier);
-      sessionStorage.setItem(PKCE_STATE_KEY, state);
-      sessionStorage.setItem(PKCE_REDIRECT_KEY, redirectUri);
-
-      const authUrl = new URL(oidcConfig.authorizationEndpoint);
-      authUrl.searchParams.set("client_id", oidcConfig.clientId);
-      authUrl.searchParams.set("redirect_uri", redirectUri);
-      authUrl.searchParams.set("response_type", "code");
-      authUrl.searchParams.set("scope", oidcConfig.scopes || "openid profile email offline_access");
-      authUrl.searchParams.set("code_challenge", challenge);
-      authUrl.searchParams.set("code_challenge_method", "S256");
-      authUrl.searchParams.set("state", state);
-      if (oidcConfig.resource) {
-        authUrl.searchParams.set("resource", oidcConfig.resource);
-      }
-      authUrl.searchParams.set("prompt", "consent");
-      window.location.assign(authUrl.toString());
-    } catch (err) {
-      setNotice({
-        type: "err",
-        text: err instanceof Error ? err.message : "Could not start Kin ID PKCE login.",
-      });
-      setBusyAction(null);
-    }
-  }
 
   async function handleLinkSession(e: React.FormEvent) {
     e.preventDefault();
@@ -470,31 +368,6 @@ export function KinMinerDashboard() {
           )}
         </div>
 
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800/80 bg-black/70 p-3.5">
-          <div className="min-w-0">
-            <div className="text-xs font-semibold text-white">
-              Logto OIDC (PKCE · S256)
-            </div>
-            <div className="mt-0.5 font-[family-name:var(--font-mono)] text-[10px] text-zinc-500">
-              {oidcConfig?.enabled
-                ? `Ready · Redirect: ${oidcConfig.redirectUri}`
-                : "Set KIN_OIDC_CLIENT_ID on Render after Kin registers sassyprojecthub.web.app"}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleConnectOidc}
-            disabled={!oidcConfig?.enabled || busy}
-            className="hub-btn hub-primary shrink-0 text-xs"
-          >
-            {busyAction === "oidc"
-              ? "Connecting..."
-              : oidcConfig?.enabled
-                ? "Connect with Kin ID"
-                : "Connect with Kin ID (Awaiting Client ID)"}
-          </button>
-        </div>
-
         {linked && (
           <div className="mb-3 flex flex-wrap gap-3 font-[family-name:var(--font-mono)] text-[10px] text-zinc-400">
             <span>
@@ -512,9 +385,8 @@ export function KinMinerDashboard() {
         )}
 
         <p className="mb-3 text-xs leading-relaxed text-zinc-400">
-          Temporary bridge while awaiting a Logto <code className="text-zinc-200">client_id</code>:
-          paste your Kin ID Bearer token or session cookie below (verified live, encrypted
-          write-only with AES-256-GCM, and never displayed again).
+          Paste your Kin ID Bearer token or session cookie from <code className="text-zinc-200">api.kinidentity.com</code>{" "}
+          (verified live, encrypted write-only with AES-256-GCM, and never displayed again).
         </p>
 
         <form onSubmit={handleLinkSession} className="space-y-3">
