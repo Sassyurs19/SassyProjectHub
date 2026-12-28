@@ -473,15 +473,19 @@ def _execute_verify_sequence(
 
     total = len(accounts)
     yield {"type": "start", "total": total, "project": project["name"], "mode": "verify"}
+    yield {"type": "log", "message": "Connecting to dapp.4dlabs.space & BSC Mainnet..."}
 
     onchain_today: dict[str, str] | None = None
     if adapter is not None and project.get("adapter") == "4dlabs":
         addrs = [a.get("metamask_address", "") for a in accounts if a.get("metamask_address")]
         if addrs:
+            yield {"type": "log", "message": f"Scanning recent BSC check-in logs for {len(addrs)} wallets..."}
             try:
                 onchain_today = find_today_onchain_checkins(addrs)
+                yield {"type": "log", "message": f"BSC scan complete · {len(onchain_today)} recent check-in(s)"}
             except Exception:
                 onchain_today = None
+                yield {"type": "log", "message": "BSC scan skipped (RPC busy) · continuing via 4DLabs API"}
 
     done_count = 0
     pending_count = 0
@@ -549,25 +553,44 @@ def _execute_verify_sequence(
         try:
             ver = adapter.verify_checked_in_today(pk, mm_addr, onchain_today=onchain_today)
         except PrivyRateLimitError as exc:
-            wait_left = min(max(5, exc.retry_after + 2), 90)
-            while wait_left > 0:
-                step = min(5, wait_left)
-                time.sleep(step)
-                wait_left -= step
-                yield {"type": "keepalive"}
-            try:
-                ver = adapter.verify_checked_in_today(pk, mm_addr, onchain_today=onchain_today)
-            except Exception as retry_exc:
-                del pk
-                unready_count += 1
-                yield {
-                    "type": "result",
-                    "profile_id": pid,
-                    "profile_name": pname,
-                    "status": "Failed",
-                    "error": str(retry_exc),
+            # If on-chain scan already proved today's check-in, avoid blocking on Privy 429.
+            onchain_hit = (onchain_today or {}).get(mm_addr.lower(), "")
+            if onchain_hit:
+                ver = {
+                    "checked_in_today": True,
+                    "onchain_tx_hash": onchain_hit,
+                    "source": "BSC Mainnet",
                 }
-                continue
+            else:
+                wait_left = min(max(5, exc.retry_after + 2), 90)
+                yield {
+                    "type": "log",
+                    "message": f"Privy rate limit (429) on {pname} · cooling down {wait_left}s...",
+                }
+                while wait_left > 0:
+                    step = min(5, wait_left)
+                    time.sleep(step)
+                    wait_left -= step
+                    if wait_left > 0:
+                        yield {
+                            "type": "log",
+                            "message": f"Waiting for Privy reset ({wait_left}s left)...",
+                        }
+                    else:
+                        yield {"type": "keepalive"}
+                try:
+                    ver = adapter.verify_checked_in_today(pk, mm_addr, onchain_today=onchain_today)
+                except Exception as retry_exc:
+                    del pk
+                    unready_count += 1
+                    yield {
+                        "type": "result",
+                        "profile_id": pid,
+                        "profile_name": pname,
+                        "status": "Failed",
+                        "error": str(retry_exc),
+                    }
+                    continue
         except Exception as exc:
             del pk
             unready_count += 1
@@ -580,6 +603,8 @@ def _execute_verify_sequence(
             }
             continue
         del pk
+        if idx < total:
+            time.sleep(0.5)
 
         sync_verified_checkin(
             uid,
@@ -655,17 +680,21 @@ def _execute_buzz_sequence(
     points_per_checkin = int(project.get("points_per_checkin", 5) or 5)
     default_region = override_region or project.get("default_region", "ASN")
 
+    total = len(accounts)
+    yield {"type": "start", "total": total, "project": project["name"], "mode": "buzz"}
+    yield {"type": "log", "message": f"Booting Buzz engine ({default_region}) · {total} queued"}
+
     onchain_today: dict[str, str] | None = None
     if adapter is not None and project.get("adapter") == "4dlabs":
         addrs = [a.get("metamask_address", "") for a in accounts if a.get("metamask_address")]
         if addrs:
+            yield {"type": "log", "message": f"Scanning recent BSC check-ins for {len(addrs)} wallet(s)..."}
             try:
                 onchain_today = find_today_onchain_checkins(addrs)
+                yield {"type": "log", "message": f"On-chain scan ready · {len(onchain_today)} already confirmed"}
             except Exception:
                 onchain_today = None
-
-    total = len(accounts)
-    yield {"type": "start", "total": total, "project": project["name"], "mode": "buzz"}
+                yield {"type": "log", "message": "BSC scan bypassed · verifying per wallet"}
 
     success_count = 0
     skipped_count = 0
@@ -826,10 +855,18 @@ def _execute_buzz_sequence(
                 except PrivyRateLimitError:
                     # Privy SIWE rate-limited (6 logins/min); fall through to on-chain Buzz instead of skipping remaining wallets.
                     website_rate_limited = True
+                    yield {
+                        "type": "log",
+                        "message": "Privy limit reached · switching to direct BSC on-chain check-in",
+                    }
                 except Exception:
                     # Transient website error; fall through to on-chain Buzz since Firestore + onchain_today already checked.
                     pass
 
+        yield {
+            "type": "log",
+            "message": f"Signing checkIn({acct.get('region') or default_region}) for {pname}...",
+        }
         outcome = adapter.perform_buzz(
             private_key=pk,
             expected_address=mm_addr,
@@ -837,6 +874,26 @@ def _execute_buzz_sequence(
             points_per_checkin=points_per_checkin,
         )
         del pk
+
+        if outcome.status == "Skipped":
+            skipped_count += 1
+            sync_verified_checkin(
+                uid,
+                slug,
+                pid,
+                checked_in_today=True,
+                region=outcome.region or default_region,
+                profile_name=pname,
+                metamask_address=mm_addr,
+            )
+            yield {
+                "type": "result",
+                "profile_id": pid,
+                "profile_name": pname,
+                "status": "Skipped",
+                "reason": outcome.error or "Already checked in today",
+            }
+            continue
 
         res = record_buzz_result(
             uid,

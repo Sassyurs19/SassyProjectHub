@@ -196,8 +196,43 @@ html[data-intro-playing="true"] [data-hub-loader] {
   animation: hub-loader-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes cmd-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-cmd-slide-up {
+  animation: cmd-slide-up 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes bar-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(220%);
+  }
+}
+
+.animate-bar-shimmer {
+  animation: bar-shimmer 1.6s ease-in-out infinite;
+}
+
+.cmd-terminal-mask {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.72) 24%, #000 48%, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.72) 24%, #000 48%, #000 100%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-hub-loader-in,
+  .animate-cmd-slide-up,
+  .animate-bar-shimmer,
   .animate-float-slow,
   .animate-pulse-ring,
   .animate-scan-bar,

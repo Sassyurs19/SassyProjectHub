@@ -304,45 +304,50 @@ def verify_via_4dlabs_website(private_key: str, expected_address: str) -> dict[s
     }
 
 
-def _find_utc_midnight_block(w3: Web3) -> tuple[int, int]:
-    """Locate the first BSC block on or after 00:00:00 UTC today."""
-    latest = w3.eth.block_number
+def _estimate_utc_midnight_block(w3: Web3, latest: int) -> int:
+    """Fast estimate of today's 00:00:00 UTC block on BSC (0.45s blocks) without 18 serial RPC calls."""
     b_latest = w3.eth.get_block(latest)
-    b_prev = w3.eth.get_block(max(0, latest - 10000))
-    dt = max(1, b_latest.timestamp - b_prev.timestamp)
-    blk_time = dt / max(1, latest - b_prev.number)
-
     utc_midnight = int(
         datetime.now(timezone.utc)
         .replace(hour=0, minute=0, second=0, microsecond=0)
         .timestamp()
     )
-    est_start = max(0, latest - int((b_latest.timestamp - utc_midnight) / max(0.2, blk_time)) - 1000)
-    lo = max(0, est_start - 12000)
-    hi = latest
-    while lo < hi:
-        mid = (lo + hi) // 2
-        if w3.eth.get_block(mid).timestamp < utc_midnight:
-            lo = mid + 1
-        else:
-            hi = mid
-    return lo, latest
+    elapsed_sec = max(0, int(b_latest.timestamp) - utc_midnight)
+    # Sample ~4000 blocks back to get current block time accurately (post-Maxwell ~0.45s/block).
+    sample_span = 4000
+    b_prev = w3.eth.get_block(max(0, latest - sample_span))
+    dt = max(1, int(b_latest.timestamp) - int(b_prev.timestamp))
+    blk_time = dt / max(1, latest - b_prev.number)
+    est = max(0, latest - int(elapsed_sec / max(0.2, blk_time)))
+    # Quick clamp: check if est is before midnight and step forward slightly if needed.
+    try:
+        ts_est = int(w3.eth.get_block(est).timestamp)
+        if ts_est < utc_midnight:
+            est = min(latest, est + int((utc_midnight - ts_est) / max(0.2, blk_time)))
+    except Exception:
+        pass
+    return est
 
 
 def find_today_onchain_checkins(addresses: list[str] | None = None) -> dict[str, str]:
-    """Scan recent BSC Mainnet CheckIn events since 00:00 UTC today -> {lowercase_addr: tx_hash}."""
+    """Scan safe non-archive BSC Mainnet CheckIn events since 00:00 UTC today -> {lowercase_addr: tx_hash}."""
     target_set = {
         a.strip().lower() for a in (addresses or []) if a and Web3.is_address(a.strip())
     }
     w3 = _connect_bsc()
+    latest = w3.eth.block_number
+    midnight_block = _estimate_utc_midnight_block(w3, latest)
+    # Publicnode non-archive eth_getLogs rejects lookbacks >= ~15,000 blocks with -32602.
+    # Clamp strictly to the safe recent window AND >= midnight_block so yesterday's logs are never matched.
+    safe_start = max(0, latest - 11500)
+    scan_start = max(midnight_block, safe_start)
+    if scan_start > latest:
+        return {}
 
-    midnight_block, latest = _find_utc_midnight_block(w3)
-    # Publicnode serves non-archive eth_getLogs for ~20k-25k recent blocks; clamp to avoid wasted archive errors.
-    scan_start = max(midnight_block, latest - 27000)
     batch: list[dict[str, Any]] = []
     req_id = 1
-    for frm in range(scan_start, latest + 1, 9000):
-        to = min(latest, frm + 8999)
+    for frm in range(scan_start, latest + 1, 4500):
+        to = min(latest, frm + 4499)
         batch.append(
             {
                 "jsonrpc": "2.0",
@@ -363,7 +368,7 @@ def find_today_onchain_checkins(addresses: list[str] | None = None) -> dict[str,
     if not batch:
         return {}
 
-    resp = httpx.post(PUBLICNODE_BSC_RPC, json=batch, timeout=25)
+    resp = httpx.post(PUBLICNODE_BSC_RPC, json=batch, timeout=20)
     resp.raise_for_status()
     payload = resp.json()
     if isinstance(payload, dict):
@@ -502,7 +507,8 @@ class FourDLabsAdapter:
             )
 
         w3 = _connect_bsc()
-        if w3.eth.get_balance(account.address) == 0:
+        balance_wei = w3.eth.get_balance(account.address)
+        if balance_wei == 0:
             return BuzzOutcome(
                 status="Failed", region=chosen_region, tx_hash="", fee_bnb="0",
                 score_delta=0, error="Insufficient funds for BNB gas.",
@@ -520,6 +526,16 @@ class FourDLabsAdapter:
                         {"from": account.address}
                     )
                     pending_gas_price = w3.eth.gas_price
+                    est_cost = int(gas_estimate * 1.2) * pending_gas_price
+                    if balance_wei < est_cost:
+                        return BuzzOutcome(
+                            status="Failed",
+                            region=chosen_region,
+                            tx_hash="",
+                            fee_bnb="0",
+                            score_delta=0,
+                            error=f"Low BNB gas ({balance_wei / 1e18:.6f} BNB available, ~{est_cost / 1e18:.6f} needed).",
+                        )
                     nonce = w3.eth.get_transaction_count(account.address, "pending")
 
                     tx = contract.functions.checkIn(chosen_region).build_transaction(
@@ -565,6 +581,16 @@ class FourDLabsAdapter:
 
             except Exception as exc:
                 last_error = str(exc).replace("\n", " ").strip()[:180]
+                lower_err = last_error.lower()
+                if "already checked" in lower_err or "already claimed" in lower_err or "checked in today" in lower_err:
+                    return BuzzOutcome(
+                        status="Skipped",
+                        region=chosen_region,
+                        tx_hash="",
+                        fee_bnb="0",
+                        score_delta=0,
+                        error="Already checked in today (contract check).",
+                    )
                 if _is_non_retryable(exc) or attempt == MAX_RETRIES:
                     break
                 time.sleep(RETRY_DELAY_SECONDS * attempt)

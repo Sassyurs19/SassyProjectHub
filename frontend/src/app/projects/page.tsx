@@ -16,10 +16,12 @@ import {
   Zap,
 } from "lucide-react";
 
+import { CommandDeckModal } from "@/components/CommandDeckModal";
 import { getFourDLabsCountdownSummary } from "@/components/FourDLabsRoadmap";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { Navbar } from "@/components/Navbar";
 import { ProjectLogo } from "@/components/ProjectLogo";
+import { useCommandDeck } from "@/components/useCommandDeck";
 import {
   createProject,
   fetchMe,
@@ -27,7 +29,6 @@ import {
   getCachedData,
   getCachedMe,
   ProjectSummary,
-  streamBuzz,
   UserProfile,
 } from "@/lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
@@ -43,9 +44,9 @@ export default function ProjectsHubPage() {
   );
   const [error, setError] = useState<string | null>(null);
   const [buzzingSlug, setBuzzingSlug] = useState<string | null>(null);
-  const [buzzStatus, setBuzzStatus] = useState<string | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [nowMs, setNowMs] = useState<number>(0);
+  const { deck, startBuzz, closeDeck, abortAndClose } = useCommandDeck();
 
   useEffect(() => {
     setNowMs(Date.now());
@@ -81,24 +82,16 @@ export default function ProjectsHubPage() {
     return () => unsub();
   }, [loadAll, router]);
 
-  async function handleQuickBuzz(slug: string) {
-    setBuzzingSlug(slug);
-    setBuzzStatus("Connecting to Buzz engine...");
+  async function handleQuickBuzz(proj: ProjectSummary) {
+    setBuzzingSlug(proj.slug);
     try {
-      await streamBuzz(slug, {}, (ev) => {
-        if (ev.type === "progress") {
-          setBuzzStatus(`Buzzing ${ev.profile_name} (${ev.index}/${ev.total})...`);
-        } else if (ev.type === "done") {
-          setBuzzStatus(
-            `Finished ${slug}: ${ev.success} Success · ${ev.skipped} Skipped · ${ev.failed} Failed`
-          );
-        } else if (ev.type === "error") {
-          setBuzzStatus(`Error: ${ev.detail}`);
-        }
+      await startBuzz({
+        slug: proj.slug,
+        region: proj.default_region || "ASN",
+        estimatedTotal: proj.pending_today || proj.total_accounts,
+        title: `${proj.name} · Live Buzz`,
+        onComplete: loadAll,
       });
-      await loadAll();
-    } catch (err) {
-      setBuzzStatus(err instanceof Error ? err.message : "Buzz failed.");
     } finally {
       setBuzzingSlug(null);
     }
@@ -179,20 +172,6 @@ export default function ProjectsHubPage() {
             }
           />
         </div>
-
-        {buzzStatus && (
-          <div className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/90 px-5 py-3.5 text-sm text-zinc-100 backdrop-blur-sm">
-            <span className="min-w-0 truncate">{buzzStatus}</span>
-            {!buzzingSlug && (
-              <button
-                onClick={() => setBuzzStatus(null)}
-                className="shrink-0 text-xs text-zinc-400 transition hover:text-white"
-              >
-                Clear
-              </button>
-            )}
-          </div>
-        )}
 
         {error && (
           <div className="mb-6 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-5 py-3.5 text-sm text-rose-300">
@@ -374,12 +353,12 @@ export default function ProjectsHubPage() {
 
                   {is4D && (
                     <button
-                      onClick={() => handleQuickBuzz(proj.slug)}
+                      onClick={() => handleQuickBuzz(proj)}
                       disabled={buzzingSlug === proj.slug || proj.pending_today === 0}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2.5 text-sm font-medium text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-35"
                     >
                       <Zap className="h-4 w-4" />
-                      {buzzingSlug === proj.slug ? "Buzzing..." : "Buzz"}
+                      {buzzingSlug === proj.slug ? "Running..." : "Buzz"}
                     </button>
                   )}
                 </div>
@@ -422,6 +401,14 @@ export default function ProjectsHubPage() {
           }}
         />
       )}
+
+      <CommandDeckModal
+        state={deck}
+        onClose={closeDeck}
+        onAbortAndClose={abortAndClose}
+        actionHref="/project?slug=4dlabs"
+        actionLabel="Open Workspace"
+      />
     </div>
   );
 }

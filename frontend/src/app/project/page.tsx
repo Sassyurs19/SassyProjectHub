@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
 import { ArrowLeft, Ban, Plus, RefreshCw, ShieldCheck, Trash2, Zap } from "lucide-react";
-import { RunPanel } from "@/components/RunPanel";
+import { CommandDeckModal } from "@/components/CommandDeckModal";
 import { FourDLabsRoadmap } from "@/components/FourDLabsRoadmap";
 import { ImportCsvModal } from "@/components/ImportCsvModal";
 import { KinMinerDashboard } from "@/components/KinMinerDashboard";
@@ -13,6 +13,7 @@ import { LoadingScreen } from "@/components/LoadingScreen";
 import { Navbar } from "@/components/Navbar";
 import { ProfileDrawer } from "@/components/ProfileDrawer";
 import { ProjectLogo } from "@/components/ProjectLogo";
+import { useCommandDeck } from "@/components/useCommandDeck";
 import {
   AccountRow,
   deleteProfile,
@@ -21,8 +22,6 @@ import {
   fetchWorkspace,
   getCachedData,
   getCachedMe,
-  streamBuzz,
-  streamVerifyProject,
   UserProfile,
   WalletBalanceEntry,
   WorkspaceResponse,
@@ -73,15 +72,11 @@ function ProjectWorkspaceInner() {
   const [verifiedPending, setVerifiedPending] = useState<string[] | null>(null);
   const [verifyingAll, setVerifyingAll] = useState(false);
   const [buzzingSingleId, setBuzzingSingleId] = useState<string | null>(null);
-  const [buzzProgress, setBuzzProgress] = useState<{ current: number; total: number }>({
-    current: 0,
-    total: 0,
-  });
-  const [buzzLogs, setBuzzLogs] = useState<string[]>([]);
   const [deleting, setDeleting] = useState(false);
   const [balances, setBalances] = useState<Record<string, WalletBalanceEntry>>({});
   const [totalUsdt, setTotalUsdt] = useState<number | null>(null);
   const [loadingBalances, setLoadingBalances] = useState(false);
+  const { deck, startBuzz, startVerify, closeDeck, abortAndClose } = useCommandDeck();
 
   const loadBalances = useCallback(async (force = false) => {
     if (slug.toLowerCase() === "titanx") return;
@@ -207,7 +202,7 @@ function ProjectWorkspaceInner() {
 
   async function runBuzz(options: { singleId?: string | null; selectedOnly?: boolean }) {
     const { singleId = null, selectedOnly = false } = options;
-    const selectedList = singleId ? null : pendingTargets.map(a => a.id);
+    const selectedList = singleId ? null : pendingTargets.map((a) => a.id);
     if (!singleId && !selectedList?.length) return;
 
     if (singleId) {
@@ -215,53 +210,24 @@ function ProjectWorkspaceInner() {
     } else {
       setBuzzingAll(true);
     }
-    setBuzzProgress({ current: 0, total: selectedList?.length || accounts.length });
-    setBuzzLogs([`> Starting Buzz (Region: ${region})...`]);
+
+    const singleName = singleId
+      ? accounts.find((a) => a.id === singleId)?.profile_name || "Wallet"
+      : null;
 
     try {
-      await streamBuzz(
+      await startBuzz({
         slug,
-        {
-          profile_id: singleId,
-          profile_ids: selectedList,
-          region,
+        profileId: singleId,
+        profileIds: selectedList,
+        region,
+        estimatedTotal: singleId ? 1 : selectedList?.length || accounts.length,
+        title: singleName ? `4DLabs · ${singleName}` : "4DLabs · Live Buzz",
+        onComplete: async () => {
+          if (selectedOnly) setCheckedIds(new Set());
+          await reload();
         },
-        (ev) => {
-          if (ev.type === "start") {
-            setBuzzProgress({ current: 0, total: ev.total || 0 });
-            setBuzzLogs((prev) => [
-              ...prev,
-              `> Queued ${ev.total} wallet(s) on ${ev.project || slug}`,
-            ]);
-          } else if (ev.type === "progress") {
-            setBuzzProgress({ current: Math.max(0, (ev.index || 1) - 1), total: ev.total || 0 });
-            setBuzzLogs(prev => [...prev, `Processing ${ev.profile_name || ev.index}`]);
-          } else if (ev.type === "result") {
-            setBuzzProgress(prev => ({ ...prev, current: prev.current + 1 }));
-            const detail =
-              ev.status === "Success"
-                ? `SUCCESS (+${ev.score_delta} pts) · Tx ${shortAddr(ev.tx_hash || "")}`
-                : ev.status === "Skipped"
-                ? `SKIPPED (${ev.reason || "Already done"})`
-                : `FAILED (${ev.error || "Unknown error"})`;
-            setBuzzLogs((prev) => [...prev, `[${ev.profile_name}] ${detail}`]);
-          } else if (ev.type === "done") {
-            setBuzzLogs((prev) => [
-              ...prev,
-              `✓ Done -> Success: ${ev.success} | Skipped: ${ev.skipped} | Failed: ${ev.failed}`,
-            ]);
-          } else if (ev.type === "error") {
-            setBuzzLogs((prev) => [...prev, `! Error: ${ev.detail}`]);
-          }
-        }
-      );
-      if (selectedOnly) setCheckedIds(new Set());
-      await reload();
-    } catch (err) {
-      setBuzzLogs((prev) => [
-        ...prev,
-        `! Buzz error: ${err instanceof Error ? err.message : "Failed"}`,
-      ]);
+      });
     } finally {
       setBuzzingAll(false);
       setBuzzingSingleId(null);
@@ -270,72 +236,25 @@ function ProjectWorkspaceInner() {
 
   async function runVerify(selectedOnly = false) {
     const selectedList = selectedOnly ? Array.from(checkedIds) : null;
-    const pending: string[] = [];
     setVerifiedPending([]);
     if (filter === "verified") setFilter("all");
     setVerifyingAll(true);
-    setBuzzProgress({ current: 0, total: selectedList?.length || accounts.length });
-    setBuzzLogs(["> Verifying wallets live on dapp.4dlabs.space & BSC Mainnet..."]);
 
     try {
-      await streamVerifyProject(
+      await startVerify({
         slug,
-        { profile_ids: selectedList },
-        (ev) => {
-          if (ev.type === "start") {
-            setBuzzProgress({ current: 0, total: ev.total || 0 });
-            setBuzzLogs((prev) => [
-              ...prev,
-              `> Checking ${ev.total} wallet(s) against 4DLabs website...`,
-            ]);
-          } else if (ev.type === "progress") {
-            setBuzzProgress({ current: Math.max(0, (ev.index || 1) - 1), total: ev.total || 0 });
-            setBuzzLogs(prev => [...prev, `Processing ${ev.profile_name || ev.index}`]);
-          } else if (ev.type === "result") {
-            setBuzzProgress(prev => ({ ...prev, current: prev.current + 1 }));
-            if (ev.status === "VerifiedPending" && ev.profile_id) pending.push(ev.profile_id);
-            const parts: string[] = [];
-            if (ev.website_score !== undefined && ev.website_score !== null) {
-              parts.push(`4D Points: ${ev.website_score}`);
-            }
-            if (ev.checkin_score !== undefined && ev.checkin_score !== null) {
-              const socRef = (ev.social_score || 0) + (ev.refer_score || 0);
-              parts.push(`CI: ${ev.checkin_score}, Social/Ref: ${socRef}`);
-            }
-            if (ev.cumulative_rank && ev.cumulative_rank > 0) {
-              parts.push(`Rank #${ev.cumulative_rank}`);
-            }
-            const scoreTag = parts.length > 0 ? ` · ${parts.join(" · ")}` : "";
-            const detail =
-              ev.status === "VerifiedDone"
-                ? `DONE TODAY (${ev.reason || "4DLabs"})${scoreTag}`
-                : ev.status === "VerifiedPending"
-                ? `PENDING TODAY${scoreTag}`
-                : ev.status === "Skipped"
-                ? `SKIPPED (${ev.reason || "Missing address or key"})`
-                : `ERROR (${ev.error || "Check failed"})`;
-            setBuzzLogs((prev) => [...prev, `[${ev.profile_name}] ${detail}`]);
-          } else if (ev.type === "done") {
-            setBuzzLogs((prev) => [
-              ...prev,
-              `✓ Verify complete -> Done Today: ${ev.done_today} | Pending Buzz: ${ev.pending_today} | Unavailable: ${ev.unready}`,
-            ]);
-          } else if (ev.type === "error") {
-            setBuzzLogs((prev) => [...prev, `! Error: ${ev.detail}`]);
+        profileIds: selectedList,
+        estimatedTotal: selectedList?.length || accounts.length,
+        title: "4DLabs · Verify & Sync",
+        onComplete: async (pending) => {
+          await reload();
+          setVerifiedPending(pending);
+          if (pending.length) {
+            setFilter("verified");
+            setSearch("");
           }
-        }
-      );
-      await reload();
-      setVerifiedPending(pending);
-      if (pending.length) {
-        setFilter("verified");
-        setSearch("");
-      }
-    } catch (err) {
-      setBuzzLogs((prev) => [
-        ...prev,
-        `! Verify error: ${err instanceof Error ? err.message : "Failed"}`,
-      ]);
+        },
+      });
     } finally {
       setVerifyingAll(false);
     }
@@ -431,7 +350,6 @@ function ProjectWorkspaceInner() {
             <button className="underline" onClick={() => { setVerifiedPending(null); setFilter("all"); }}>Show all wallets</button>
           </div>
         )}
-        <RunPanel lines={buzzLogs} progress={buzzProgress} busy={busy} close={() => setBuzzLogs([])} />
         <section className="hub-card">
           <div className="hub-head p-4">
             <input aria-label="Search profiles" placeholder="Search name, wallet or email" className="hub-field w-full sm:w-72"
@@ -500,6 +418,12 @@ function ProjectWorkspaceInner() {
         open={importOpen}
         onClose={() => setImportOpen(false)}
         onImported={reload}
+      />
+
+      <CommandDeckModal
+        state={deck}
+        onClose={closeDeck}
+        onAbortAndClose={abortAndClose}
       />
     </div>
   );

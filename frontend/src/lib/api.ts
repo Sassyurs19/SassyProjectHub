@@ -107,8 +107,9 @@ export interface WorkspaceResponse {
 }
 
 export interface BuzzEvent {
-  type: "start" | "progress" | "result" | "done" | "error";
+  type: "start" | "progress" | "result" | "done" | "error" | "log";
   mode?: "buzz" | "verify";
+  message?: string;
   project?: string;
   index?: number;
   total?: number;
@@ -449,12 +450,14 @@ export function deleteProfileKey(profileId: string) {
 async function streamSsePost(
   path: string,
   payload: Record<string, unknown>,
-  onEvent: (event: BuzzEvent) => void
+  onEvent: (event: BuzzEvent) => void,
+  signal?: AbortSignal
 ) {
   const headers = await authHeaders();
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method: "POST",
     cache: "no-store",
+    signal,
     headers: {
       ...headers,
       "Content-Type": "application/json",
@@ -462,52 +465,74 @@ async function streamSsePost(
     body: JSON.stringify(payload),
   });
   if (!response.ok || !response.body) {
-    throw new Error(`Stream request failed (${response.status})`);
+    let message = `Stream request failed (${response.status})`;
+    try {
+      const errBody = await response.json();
+      if (errBody?.detail) message = errBody.detail;
+    } catch {
+      // ignore non-JSON error
+    }
+    throw new Error(message);
   }
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
 
+  const emitChunk = (chunk: string) => {
+    for (const rawLine of chunk.split("\n")) {
+      const line = rawLine.trim();
+      if (!line.startsWith("data:")) continue;
+      const jsonStr = line.slice(5).trim();
+      if (!jsonStr) continue;
+      try {
+        onEvent(JSON.parse(jsonStr) as BuzzEvent);
+      } catch {
+        // ignore malformed SSE fragment
+      }
+    }
+  };
+
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
     const chunks = buffer.split("\n\n");
     buffer = chunks.pop() || "";
     for (const chunk of chunks) {
-      const line = chunk.trim();
-      if (line.startsWith("data:")) {
-        const jsonStr = line.slice(5).trim();
-        if (jsonStr) {
-          onEvent(JSON.parse(jsonStr) as BuzzEvent);
-        }
-      }
+      emitChunk(chunk);
     }
+  }
+  if (buffer.trim()) {
+    emitChunk(buffer);
   }
 }
 
 export async function streamBuzz(
   slug: string,
   payload: { profile_id?: string | null; profile_ids?: string[] | null; region?: string | null },
-  onEvent: (event: BuzzEvent) => void
+  onEvent: (event: BuzzEvent) => void,
+  signal?: AbortSignal
 ) {
   return streamSsePost(
     `/api/projects/${encodeURIComponent(slug)}/buzz?stream=true`,
     payload,
-    onEvent
+    onEvent,
+    signal
   );
 }
 
 export async function streamVerifyProject(
   slug: string,
   payload: { profile_id?: string | null; profile_ids?: string[] | null },
-  onEvent: (event: BuzzEvent) => void
+  onEvent: (event: BuzzEvent) => void,
+  signal?: AbortSignal
 ) {
   return streamSsePost(
     `/api/projects/${encodeURIComponent(slug)}/verify?stream=true`,
     payload,
-    onEvent
+    onEvent,
+    signal
   );
 }
 

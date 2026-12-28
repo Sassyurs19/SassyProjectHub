@@ -22,11 +22,12 @@ import {
   Wallet,
 } from "lucide-react";
 
+import { CommandDeckModal } from "@/components/CommandDeckModal";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { Navbar } from "@/components/Navbar";
 import { ProjectLogo } from "@/components/ProjectLogo";
-import { RunPanel } from "@/components/RunPanel";
 import { TrophyCup } from "@/components/TrophyIcon";
+import { useCommandDeck } from "@/components/useCommandDeck";
 import {
   AnalysisOverview,
   fetchAnalysis,
@@ -38,7 +39,6 @@ import {
   KinLeaderboardResponse,
   KinStatusResponse,
   ProjectSummary,
-  streamVerifyProject,
   UserProfile,
 } from "@/lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
@@ -233,11 +233,10 @@ export default function AnalysisPage() {
 
   // 4DLabs state
   const [syncing, setSyncing] = useState(false);
-  const [lines, setLines] = useState<string[]>([]);
-  const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [selectedDate, setSelectedDate] = useState("");
   const [query4d, setQuery4d] = useState("");
   const [expanded4d, setExpanded4d] = useState<string | null>(null);
+  const { deck, startVerify, closeDeck, abortAndClose } = useCommandDeck();
 
   // TitanX state
   const [queryTx, setQueryTx] = useState("");
@@ -316,44 +315,14 @@ export default function AnalysisPage() {
   async function handleSyncPoints() {
     setSyncing(true);
     setError(null);
-    setLines(["Connecting to 4DLabs..."]);
-    setProgress({ current: 0, total: 0 });
-    const print = (value: string) => setLines((prev) => [...prev, value]);
-    let ended = false;
+    const total = data?.projects.find((p) => p.slug === "4dlabs" || p.adapter === "4dlabs")?.total_accounts || 0;
     try {
-      await streamVerifyProject("4dlabs", {}, (ev) => {
-        if (ev.type === "start") {
-          setProgress({ current: 0, total: ev.total || 0 });
-          print(`Checking ${ev.total} wallets`);
-        } else if (ev.type === "progress") {
-          print(`[${ev.index}/${ev.total}] ${ev.profile_name}`);
-        } else if (ev.type === "result") {
-          setProgress((prev) => ({ ...prev, current: prev.current + 1 }));
-          const status =
-            ev.status === "VerifiedDone"
-              ? "Checked in"
-              : ev.status === "VerifiedPending"
-                ? "Pending"
-                : ev.status === "Skipped"
-                  ? "Skipped"
-                  : "Verification failed";
-          print(
-            `${ev.profile_name} · ${status}${ev.website_score != null ? " · " + ev.website_score + " pts" : ""}`
-          );
-        } else if (ev.type === "done") {
-          ended = true;
-          print(
-            `Finished · ${ev.done_today ?? 0} checked in · ${ev.pending_today ?? 0} pending · ${ev.unready ?? 0} unavailable`
-          );
-        } else if (ev.type === "error") {
-          ended = true;
-          print("Verification failed. Retry to check the remaining wallets.");
-        }
+      await startVerify({
+        slug: "4dlabs",
+        estimatedTotal: total,
+        title: "4DLabs · Verify & Sync",
+        onComplete: load,
       });
-      if (!ended) print("Sync interrupted before completion.");
-      await load();
-    } catch {
-      print("Refresh failed. Displayed scores may be outdated.");
     } finally {
       setSyncing(false);
     }
@@ -519,8 +488,6 @@ export default function AnalysisPage() {
                 </button>
               </div>
             </div>
-
-            <RunPanel lines={lines} progress={progress} busy={syncing} close={() => setLines([])} />
 
             {/* 4 Spacious Stat Cards */}
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -1103,6 +1070,14 @@ export default function AnalysisPage() {
           </section>
         )}
       </main>
+
+      <CommandDeckModal
+        state={deck}
+        onClose={closeDeck}
+        onAbortAndClose={abortAndClose}
+        actionHref="/project?slug=4dlabs"
+        actionLabel="Open Workspace"
+      />
     </div>
   );
 }
