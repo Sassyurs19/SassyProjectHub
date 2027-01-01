@@ -343,7 +343,6 @@ export function CommandDeckModal({
             {state.finished && actionHref && actionLabel && (
               <Link
                 href={actionHref}
-                prefetch={false}
                 onClick={onClose}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-white transition hover:border-zinc-600 hover:bg-zinc-800"
               >

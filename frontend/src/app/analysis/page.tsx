@@ -40,6 +40,7 @@ import {
   KinStatusResponse,
   ProjectSummary,
   UserProfile,
+  warmDashboardData,
 } from "@/lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 
@@ -121,7 +122,7 @@ function StatCard({
   value: string;
 }) {
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 backdrop-blur-sm">
+    <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5">
       <div className="mb-3 flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-zinc-400">{label}</span>
         <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${iconTone}`}>
@@ -196,7 +197,7 @@ function PodiumCards({
         return (
           <div
             key={entry.id}
-            className={`flex flex-col items-center rounded-2xl border px-5 py-5 text-center backdrop-blur-sm ${s.border} ${s.bg} ${entry.orderCls} ${entry.heightCls}`}
+            className={`flex flex-col items-center rounded-2xl border px-5 py-5 text-center ${s.border} ${s.bg} ${entry.orderCls} ${entry.heightCls}`}
           >
             <TrophyCup tier={entry.position} size="lg" />
             <span className={`mt-3 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${s.labelCls}`}>
@@ -287,8 +288,16 @@ export default function AnalysisPage() {
         router.replace("/");
         return;
       }
+      const cachedMe = getCachedMe();
+      const cachedAnalysis = getCachedData<AnalysisOverview>("analysis");
+      if (cachedMe) setUser(cachedMe);
+      if (cachedAnalysis) {
+        setData(cachedAnalysis);
+        setLoading(false);
+      }
       try {
         await load();
+        warmDashboardData();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load analysis.");
       } finally {
@@ -346,7 +355,14 @@ export default function AnalysisPage() {
     [kinBoard]
   );
 
-  if (loading) return <LoadingScreen />;
+  if (loading) {
+    return (
+      <div className="min-h-screen">
+        <Navbar user={user} />
+        <LoadingScreen />
+      </div>
+    );
+  }
 
   const trend = data?.daily_trend || [];
   const selectedDay = trend.find((d) => d.date === selectedDate) ?? trend[trend.length - 1];
@@ -404,7 +420,7 @@ export default function AnalysisPage() {
           <div
             role="tablist"
             aria-label="Project analytics tabs"
-            className="mb-6 inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-zinc-800 bg-zinc-950/90 p-1.5 backdrop-blur-sm"
+            className="mb-6 inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-zinc-800 bg-zinc-950/90 p-1.5"
           >
             {tabs.map((proj) => {
               const selected = proj.slug === activeProj?.slug;
@@ -454,7 +470,7 @@ export default function AnalysisPage() {
         {data && activeProj && isActive4d && (
           <section role="tabpanel" aria-label="4DLabs analytics" className="space-y-6">
             {/* Project Action Header Card */}
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 backdrop-blur-sm sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 sm:p-6">
               <div className="flex items-center gap-4">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-zinc-800/80 bg-zinc-900 p-2.5">
                   <ProjectLogo slug={activeProj.slug} adapter={activeProj.adapter} name={activeProj.name} />
@@ -531,7 +547,7 @@ export default function AnalysisPage() {
 
             {/* Activity Chart + Full Trophy Leaderboard */}
             <div className="report-charts grid gap-4 lg:grid-cols-12">
-              <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 backdrop-blur-sm sm:p-6 lg:col-span-5">
+              <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 sm:p-6 lg:col-span-5">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-base font-semibold text-white">14-Day Activity</h3>
@@ -600,7 +616,7 @@ export default function AnalysisPage() {
               </div>
 
               {/* Ranked Leaderboard Card */}
-              <div className="flex flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950/90 backdrop-blur-sm lg:col-span-7">
+              <div className="flex flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950/90 lg:col-span-7">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-4">
                   <div>
                     <h3 className="text-base font-semibold text-white">Leaderboard</h3>
@@ -695,7 +711,7 @@ export default function AnalysisPage() {
         {/* TAB CONTENT: KIN ID */}
         {data && activeProj && isActiveKin && (
           <section role="tabpanel" aria-label="Kin ID analytics" className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 backdrop-blur-sm sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 sm:p-6">
               <div className="flex items-center gap-4">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-zinc-800/80 bg-zinc-900 p-2.5">
                   <ProjectLogo slug={activeProj.slug} adapter={activeProj.adapter} name={activeProj.name} />
@@ -799,7 +815,7 @@ export default function AnalysisPage() {
                     metric: `${r.score} pts`,
                   }))}
                 />
-                <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950/90 backdrop-blur-sm">
+                <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950/90">
                   <div className="border-b border-zinc-800/80 px-5 py-4">
                     <h3 className="text-base font-semibold text-white">Kin ID Leaderboard</h3>
                     <p className="text-xs text-zinc-400">{kinEntries.length} ranked entries</p>
@@ -826,7 +842,7 @@ export default function AnalysisPage() {
                 </div>
               </>
             ) : (
-              <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-8 text-center backdrop-blur-sm">
+              <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-8 text-center">
                 <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-900 text-zinc-400">
                   <Trophy size={22} />
                 </div>
@@ -854,7 +870,7 @@ export default function AnalysisPage() {
         {/* TAB CONTENT: TITAN X */}
         {data && activeProj && isActiveTitan && (
           <section role="tabpanel" aria-label="Titan X analytics" className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 backdrop-blur-sm sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 sm:p-6">
               <div className="flex items-center gap-4">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-zinc-800/80 bg-zinc-900 p-2.5">
                   <ProjectLogo slug={activeProj.slug} adapter={activeProj.adapter} name={activeProj.name} />
@@ -926,7 +942,7 @@ export default function AnalysisPage() {
                 />
 
                 <div className="report-charts grid gap-4 lg:grid-cols-12">
-                  <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 backdrop-blur-sm sm:p-6 lg:col-span-5">
+                  <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 sm:p-6 lg:col-span-5">
                     <h3 className="text-base font-semibold text-white">14-Day Volume</h3>
                     <p className="mb-4 text-xs text-zinc-400">Canton perp volume per UTC day</p>
                     <div className="daily-bars flex h-44 items-end gap-1.5 pt-2 sm:h-52 sm:gap-2">
@@ -958,7 +974,7 @@ export default function AnalysisPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950/90 backdrop-blur-sm lg:col-span-7">
+                  <div className="flex flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950/90 lg:col-span-7">
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-4">
                       <div>
                         <h3 className="text-base font-semibold text-white">Leaderboard</h3>
@@ -1012,7 +1028,7 @@ export default function AnalysisPage() {
                 </div>
               </>
             ) : (
-              <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-10 text-center text-sm text-zinc-400 backdrop-blur-sm">
+              <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-10 text-center text-sm text-zinc-400">
                 Titan X Testnet is currently unavailable.
               </div>
             )}
@@ -1022,7 +1038,7 @@ export default function AnalysisPage() {
         {/* TAB CONTENT: ANY CUSTOM / FUTURE PROJECT */}
         {data && activeProj && !isActive4d && !isActiveKin && !isActiveTitan && (
           <section role="tabpanel" aria-label={`${activeProj.name} analytics`} className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 backdrop-blur-sm sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 sm:p-6">
               <div className="flex items-center gap-4">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-zinc-800/80 bg-zinc-900 p-2.5">
                   <ProjectLogo slug={activeProj.slug} adapter={activeProj.adapter} name={activeProj.name} />

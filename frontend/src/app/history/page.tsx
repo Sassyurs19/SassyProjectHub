@@ -26,6 +26,7 @@ import {
   getCachedMe,
   GlobalHistoryRow,
   UserProfile,
+  warmDashboardData,
 } from "@/lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 
@@ -76,8 +77,16 @@ export default function HistoryPage() {
         router.replace("/");
         return;
       }
+      const cachedMe = getCachedMe();
+      const cachedHist = getCachedData<{ history: GlobalHistoryRow[] }>("history:500");
+      if (cachedMe) setUser(cachedMe);
+      if (cachedHist?.history) {
+        setRows(cachedHist.history);
+        setLoading(false);
+      }
       try {
         await load();
+        warmDashboardData();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load history.");
       } finally {
@@ -274,7 +283,12 @@ export default function HistoryPage() {
   }
 
   if (loading) {
-    return <LoadingScreen />;
+    return (
+      <div className="min-h-screen">
+        <Navbar user={user} />
+        <LoadingScreen />
+      </div>
+    );
   }
 
   const feeCardLabel = stats.hasTx && !stats.has4d ? "Volume" : "Gas Fees";
@@ -364,7 +378,7 @@ export default function HistoryPage() {
         </div>
 
         {/* Clean Filter Bar Card */}
-        <section className="mb-6 rounded-2xl border border-zinc-800 bg-zinc-950/90 p-4 backdrop-blur-sm">
+        <section className="mb-6 rounded-2xl border border-zinc-800 bg-zinc-950/90 p-4">
           <div className="history-controls grid gap-2.5 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]">
             <input
               className="hub-field rounded-xl border-zinc-800 bg-zinc-900/90 focus:border-zinc-600 focus:outline-none"
@@ -477,7 +491,7 @@ export default function HistoryPage() {
             return (
               <section
                 key={group.date}
-                className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950/90 backdrop-blur-sm transition hover:border-zinc-600"
+                className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950/90 transition hover:border-zinc-600"
               >
                 <button
                   type="button"
@@ -612,7 +626,7 @@ export default function HistoryPage() {
           })}
 
           {!filtered.length && (
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-10 text-center text-sm text-zinc-400 backdrop-blur-sm">
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-10 text-center text-sm text-zinc-400">
               {rows.length ? "No matches. Reset filters to see all records." : "No activity yet."}
             </div>
           )}
@@ -634,7 +648,7 @@ function StatCard({
   value: string;
 }) {
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 backdrop-blur-sm">
+    <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5">
       <div className="mb-3 flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-zinc-400">{label}</span>
         <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${iconTone}`}>

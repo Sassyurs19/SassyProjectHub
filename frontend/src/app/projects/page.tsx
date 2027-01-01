@@ -29,6 +29,7 @@ import {
   getCachedMe,
   ProjectSummary,
   UserProfile,
+  warmDashboardData,
 } from "@/lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 
@@ -70,8 +71,16 @@ export default function ProjectsHubPage() {
         router.replace("/");
         return;
       }
+      const cachedMe = getCachedMe();
+      const cachedProj = getCachedData<{ projects: ProjectSummary[] }>("projects");
+      if (cachedMe) setUser(cachedMe);
+      if (cachedProj?.projects) {
+        setProjects(cachedProj.projects);
+        setLoading(false);
+      }
       try {
         await loadAll();
+        warmDashboardData();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load projects.");
       } finally {
@@ -97,7 +106,12 @@ export default function ProjectsHubPage() {
   }
 
   if (loading) {
-    return <LoadingScreen />;
+    return (
+      <div className="min-h-screen">
+        <Navbar user={user} />
+        <LoadingScreen />
+      </div>
+    );
   }
 
   const checkinProjects = projects.filter(

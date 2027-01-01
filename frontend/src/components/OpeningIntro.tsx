@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { LOADER_MEDIA_CLASS, LOADER_OVERLAY_CLASS } from "./LoadingScreen";
 
 const INTRO_SESSION_KEY = "hub_opening_intro_seen";
-const INTRO_DURATION_MS = 2150;
-const INTRO_FADE_MS = 420;
+const INTRO_DURATION_MS = 750;
+const INTRO_FADE_MS = 180;
 
 export function OpeningIntro() {
+  const pathname = usePathname();
   const [phase, setPhase] = useState<"hidden" | "playing" | "fading">("hidden");
   const finishedRef = useRef(false);
   const timerRef = useRef<number | null>(null);
@@ -26,8 +28,6 @@ export function OpeningIntro() {
     } catch {
       // ignore storage errors
     }
-    // Reveal the app shell in sync with the intro fade-out over the live background.
-    delete document.documentElement.dataset.introPlaying;
     setPhase("fading");
     hideTimerRef.current = window.setTimeout(() => setPhase("hidden"), INTRO_FADE_MS);
   }, []);
@@ -39,31 +39,33 @@ export function OpeningIntro() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      if (sessionStorage.getItem(INTRO_SESSION_KEY) === "1") {
-        delete document.documentElement.dataset.introPlaying;
-        return;
+    // Never delay direct entry into workspace/dashboard routes.
+    if (pathname !== "/") {
+      try {
+        sessionStorage.setItem(INTRO_SESSION_KEY, "1");
+      } catch {
+        // ignore
       }
+      return;
+    }
+    try {
+      if (sessionStorage.getItem(INTRO_SESSION_KEY) === "1") return;
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         sessionStorage.setItem(INTRO_SESSION_KEY, "1");
-        delete document.documentElement.dataset.introPlaying;
         return;
       }
     } catch {
-      delete document.documentElement.dataset.introPlaying;
       return;
     }
 
-    document.documentElement.dataset.introPlaying = "true";
     setPhase("playing");
-    const fallback = window.setTimeout(finish, 3400);
+    const fallback = window.setTimeout(finish, 950);
     return () => {
       window.clearTimeout(fallback);
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
       if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current);
-      delete document.documentElement.dataset.introPlaying;
     };
-  }, [finish]);
+  }, [finish, pathname]);
 
   useEffect(() => {
     if (phase !== "playing" || !imgRef.current) return;
@@ -77,7 +79,7 @@ export function OpeningIntro() {
   return (
     <div
       aria-hidden="true"
-      className={`${LOADER_OVERLAY_CLASS} z-[100] bg-transparent transition-opacity duration-[420ms] ${
+      className={`${LOADER_OVERLAY_CLASS} pointer-events-none z-[100] bg-black/85 transition-opacity duration-200 ${
         phase === "fading" ? "opacity-0" : "opacity-100"
       }`}
     >
@@ -88,7 +90,7 @@ export function OpeningIntro() {
         draggable={false}
         onLoad={startFinishTimer}
         onError={finish}
-        className={`${LOADER_MEDIA_CLASS} animate-hub-loader-in`}
+        className={LOADER_MEDIA_CLASS}
       />
     </div>
   );

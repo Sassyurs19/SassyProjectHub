@@ -24,6 +24,7 @@ import {
   getCachedMe,
   UserProfile,
   WalletBalanceEntry,
+  warmDashboardData,
   WorkspaceResponse,
 } from "@/lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
@@ -135,8 +136,16 @@ function ProjectWorkspaceInner() {
         router.replace("/");
         return;
       }
+      const cachedMe = getCachedMe();
+      const cachedWs = slug.toLowerCase() !== "titanx" ? getCachedData<WorkspaceResponse>(`workspace:${slug}`) : null;
+      if (cachedMe) setUser(cachedMe);
+      if (cachedWs) {
+        setWorkspace(cachedWs);
+        setLoading(false);
+      }
       try {
         await reload();
+        warmDashboardData();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load workspace.");
       } finally {
@@ -261,7 +270,12 @@ function ProjectWorkspaceInner() {
   }
 
   if (loading) {
-    return <LoadingScreen />;
+    return (
+      <div className="min-h-screen">
+        <Navbar user={user} />
+        <LoadingScreen />
+      </div>
+    );
   }
 
   const project = workspace?.project;

@@ -1,3 +1,4 @@
+import { CLIENT_BUILD_ID } from "./buildVersion";
 import { getFirebaseAuth } from "./firebase";
 
 export const API_BASE_URL =
@@ -173,34 +174,128 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 let _meCache: { uid: string; profile: UserProfile } | null = null;
 let _meInFlight: { uid: string; promise: Promise<UserProfile> } | null = null;
 const _dataCache = new Map<string, { uid: string; data: unknown }>();
+const _dataInFlight = new Map<string, { uid: string; promise: Promise<unknown> }>();
+let _warmedUid = "";
+
+const SS_PREFIX = `hub_swr_${CLIENT_BUILD_ID}:`;
+
+function ssRead<T>(uid: string, key: string): T | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(`${SS_PREFIX}${uid}:${key}`);
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+function ssWrite(uid: string, key: string, data: unknown): void {
+  if (typeof window === "undefined") return;
+  try {
+    sessionStorage.setItem(`${SS_PREFIX}${uid}:${key}`, JSON.stringify(data));
+  } catch {
+    // Ignore quota or private mode storage errors.
+  }
+}
+
+function ssClear(): void {
+  if (typeof window === "undefined") return;
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+      const k = sessionStorage.key(i);
+      if (k && k.startsWith("hub_swr_")) {
+        sessionStorage.removeItem(k);
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
 
 export function clearApiCache() {
   _meCache = null;
   _meInFlight = null;
+  _warmedUid = "";
   _dataCache.clear();
+  _dataInFlight.clear();
+  ssClear();
+}
+
+export function invalidateDataCache(keys?: string[]) {
+  if (!keys) {
+    _dataCache.clear();
+    _dataInFlight.clear();
+    ssClear();
+    return;
+  }
+  const uid = getFirebaseAuth().currentUser?.uid;
+  for (const k of keys) {
+    _dataCache.delete(k);
+    _dataInFlight.delete(k);
+    if (uid && typeof window !== "undefined") {
+      try {
+        sessionStorage.removeItem(`${SS_PREFIX}${uid}:${k}`);
+      } catch {
+        // ignore
+      }
+    }
+  }
 }
 
 export function getCachedMe(): UserProfile | null {
+  if (typeof window === "undefined") return null;
   const uid = getFirebaseAuth().currentUser?.uid;
-  if (!uid || !_meCache || _meCache.uid !== uid) return null;
-  return _meCache.profile;
+  if (!uid) return null;
+  if (_meCache && _meCache.uid === uid) return _meCache.profile;
+  const stored = ssRead<UserProfile>(uid, "__me");
+  if (stored) {
+    _meCache = { uid, profile: stored };
+    return stored;
+  }
+  return null;
 }
 
 export function getCachedData<T>(key: string): T | null {
+  if (typeof window === "undefined") return null;
   const uid = getFirebaseAuth().currentUser?.uid;
   if (!uid) return null;
   const entry = _dataCache.get(key);
-  if (!entry || entry.uid !== uid) return null;
-  return entry.data as T;
+  if (entry && entry.uid === uid) return entry.data as T;
+  const stored = ssRead<T>(uid, key);
+  if (stored !== null) {
+    _dataCache.set(key, { uid, data: stored });
+    return stored;
+  }
+  return null;
 }
 
 async function cachedApiFetch<T>(key: string, path: string): Promise<T> {
   const uid = getFirebaseAuth().currentUser?.uid;
-  const data = await apiFetch<T>(path);
-  if (uid && getFirebaseAuth().currentUser?.uid === uid) {
-    _dataCache.set(key, { uid, data });
+  if (uid) {
+    const existing = _dataInFlight.get(key);
+    if (existing && existing.uid === uid) {
+      return existing.promise as Promise<T>;
+    }
   }
-  return data;
+  const promise = apiFetch<T>(path)
+    .then((data) => {
+      if (uid && getFirebaseAuth().currentUser?.uid === uid) {
+        _dataCache.set(key, { uid, data });
+        ssWrite(uid, key, data);
+      }
+      return data;
+    })
+    .finally(() => {
+      const cur = _dataInFlight.get(key);
+      if (cur && cur.promise === promise) {
+        _dataInFlight.delete(key);
+      }
+    });
+  if (uid) {
+    _dataInFlight.set(key, { uid, promise });
+  }
+  return promise;
 }
 
 export function fetchMe(force = false): Promise<UserProfile> {
@@ -209,8 +304,9 @@ export function fetchMe(force = false): Promise<UserProfile> {
     clearApiCache();
     return Promise.reject(new Error("Not signed in."));
   }
-  if (!force && _meCache && _meCache.uid === uid) {
-    return Promise.resolve(_meCache.profile);
+  if (!force) {
+    const cached = getCachedMe();
+    if (cached) return Promise.resolve(cached);
   }
   if (!force && _meInFlight && _meInFlight.uid === uid) {
     return _meInFlight.promise;
@@ -219,6 +315,7 @@ export function fetchMe(force = false): Promise<UserProfile> {
     .then((profile) => {
       if (getFirebaseAuth().currentUser?.uid === uid) {
         _meCache = { uid, profile };
+        ssWrite(uid, "__me", profile);
       }
       return profile;
     })
@@ -229,11 +326,25 @@ export function fetchMe(force = false): Promise<UserProfile> {
   return promise;
 }
 
+export function warmDashboardData(): void {
+  if (typeof window === "undefined") return;
+  const uid = getFirebaseAuth().currentUser?.uid;
+  if (!uid || _warmedUid === uid) return;
+  _warmedUid = uid;
+  window.setTimeout(() => {
+    if (getFirebaseAuth().currentUser?.uid !== uid) return;
+    if (!getCachedData("projects")) void fetchProjects().catch(() => {});
+    if (!getCachedData("history:500")) void fetchGlobalHistory(500).catch(() => {});
+    if (!getCachedData("analysis")) void fetchAnalysis().catch(() => {});
+    if (!getCachedData("profiles")) void fetchAllProfiles().catch(() => {});
+  }, 150);
+}
+
 export function fetchProjects() {
   return cachedApiFetch<{ projects: ProjectSummary[] }>("projects", "/api/projects");
 }
 
-export function createProject(payload: {
+export async function createProject(payload: {
   name: string;
   description: string;
   chain: string;
@@ -242,11 +353,13 @@ export function createProject(payload: {
   default_region: string;
   points_per_checkin: number;
 }) {
-  return apiFetch<{ project: ProjectSummary }>("/api/projects", {
+  const res = await apiFetch<{ project: ProjectSummary }>("/api/projects", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+  invalidateDataCache(["projects", "analysis"]);
+  return res;
 }
 
 export function fetchWorkspace(slug: string) {
@@ -272,7 +385,7 @@ export async function importProjectCsvs(
   if (files.twitterCsv) form.append("twitter_csv", files.twitterCsv);
   form.append("auto_derive_address", String(Boolean(files.autoDeriveAddress)));
 
-  return apiFetch<{
+  const res = await apiFetch<{
     created: number;
     updated: number;
     keys_saved: number;
@@ -282,9 +395,11 @@ export async function importProjectCsvs(
     `/api/projects/${encodeURIComponent(slug)}/import-csv`,
     { method: "POST", body: form }
   );
+  invalidateDataCache();
+  return res;
 }
 
-export function updateProfile(
+export async function updateProfile(
   profileId: string,
   payload: {
     profile_name?: string;
@@ -298,11 +413,13 @@ export function updateProfile(
     auto_derive_address?: boolean;
   }
 ) {
-  return apiFetch<{ profile: AccountRow }>(`/api/profiles/${encodeURIComponent(profileId)}`, {
+  const res = await apiFetch<{ profile: AccountRow }>(`/api/profiles/${encodeURIComponent(profileId)}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+  invalidateDataCache();
+  return res;
 }
 
 export interface GlobalProfileRow {
@@ -407,7 +524,7 @@ export function fetchAllProfiles() {
   return cachedApiFetch<{ profiles: GlobalProfileRow[] }>("profiles", "/api/profiles");
 }
 
-export function createManualProfile(payload: {
+export async function createManualProfile(payload: {
   profile_name: string;
   chrome_dir?: string;
   email?: string;
@@ -419,17 +536,21 @@ export function createManualProfile(payload: {
   auto_derive_address?: boolean;
   project_slug?: string | null;
 }) {
-  return apiFetch<{ profile: AccountRow }>("/api/profiles", {
+  const res = await apiFetch<{ profile: AccountRow }>("/api/profiles", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+  invalidateDataCache();
+  return res;
 }
 
-export function deleteProfile(profileId: string) {
-  return apiFetch<{ deleted: string }>(`/api/profiles/${encodeURIComponent(profileId)}`, {
+export async function deleteProfile(profileId: string) {
+  const res = await apiFetch<{ deleted: string }>(`/api/profiles/${encodeURIComponent(profileId)}`, {
     method: "DELETE",
   });
+  invalidateDataCache();
+  return res;
 }
 
 export function fetchGlobalHistory(limit = 200) {
@@ -440,11 +561,13 @@ export function fetchAnalysis() {
   return cachedApiFetch<AnalysisOverview>("analysis", "/api/analysis");
 }
 
-export function deleteProfileKey(profileId: string) {
-  return apiFetch<{ profile: AccountRow }>(
+export async function deleteProfileKey(profileId: string) {
+  const res = await apiFetch<{ profile: AccountRow }>(
     `/api/profiles/${encodeURIComponent(profileId)}/key`,
     { method: "DELETE" }
   );
+  invalidateDataCache();
+  return res;
 }
 
 async function streamSsePost(
@@ -514,12 +637,16 @@ export async function streamBuzz(
   onEvent: (event: BuzzEvent) => void,
   signal?: AbortSignal
 ) {
-  return streamSsePost(
-    `/api/projects/${encodeURIComponent(slug)}/buzz?stream=true`,
-    payload,
-    onEvent,
-    signal
-  );
+  try {
+    return await streamSsePost(
+      `/api/projects/${encodeURIComponent(slug)}/buzz?stream=true`,
+      payload,
+      onEvent,
+      signal
+    );
+  } finally {
+    invalidateDataCache();
+  }
 }
 
 export async function streamVerifyProject(
@@ -528,12 +655,16 @@ export async function streamVerifyProject(
   onEvent: (event: BuzzEvent) => void,
   signal?: AbortSignal
 ) {
-  return streamSsePost(
-    `/api/projects/${encodeURIComponent(slug)}/verify?stream=true`,
-    payload,
-    onEvent,
-    signal
-  );
+  try {
+    return await streamSsePost(
+      `/api/projects/${encodeURIComponent(slug)}/verify?stream=true`,
+      payload,
+      onEvent,
+      signal
+    );
+  } finally {
+    invalidateDataCache();
+  }
 }
 
 export interface GasPlanItem {
@@ -853,39 +984,49 @@ export function exchangeKinPkceCode(payload: {
   });
 }
 
-export function linkKinSession(payload: {
+export async function linkKinSession(payload: {
   session_token: string;
   refresh_token?: string;
   account_label?: string;
   auto_mint_enabled?: boolean;
 }) {
-  return apiFetch<KinStatusResponse>("/api/kin/link-session", {
+  const res = await apiFetch<KinStatusResponse>("/api/kin/link-session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+  invalidateDataCache(["projects", "analysis"]);
+  return res;
 }
 
-export function unlinkKinSession() {
-  return apiFetch<KinStatusResponse>("/api/kin/session", { method: "DELETE" });
+export async function unlinkKinSession() {
+  const res = await apiFetch<KinStatusResponse>("/api/kin/session", { method: "DELETE" });
+  invalidateDataCache(["projects", "analysis"]);
+  return res;
 }
 
-export function startKinMining() {
-  return apiFetch<{ ok: boolean; status: KinStatusResponse }>("/api/kin/start-mining", {
+export async function startKinMining() {
+  const res = await apiFetch<{ ok: boolean; status: KinStatusResponse }>("/api/kin/start-mining", {
     method: "POST",
   });
+  invalidateDataCache(["projects", "analysis", "history:500"]);
+  return res;
 }
 
-export function stopKinMining() {
-  return apiFetch<{ ok: boolean; status: KinStatusResponse }>("/api/kin/stop-mining", {
+export async function stopKinMining() {
+  const res = await apiFetch<{ ok: boolean; status: KinStatusResponse }>("/api/kin/stop-mining", {
     method: "POST",
   });
+  invalidateDataCache(["projects", "analysis", "history:500"]);
+  return res;
 }
 
-export function triggerKinCheckin() {
-  return apiFetch<{ ok: boolean; status: KinStatusResponse }>("/api/kin/checkin", {
+export async function triggerKinCheckin() {
+  const res = await apiFetch<{ ok: boolean; status: KinStatusResponse }>("/api/kin/checkin", {
     method: "POST",
   });
+  invalidateDataCache(["projects", "analysis", "history:500"]);
+  return res;
 }
 
 export interface KinLeaderboardResponse {

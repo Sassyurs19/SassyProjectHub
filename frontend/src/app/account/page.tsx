@@ -25,6 +25,7 @@ import {
   getCachedData,
   getCachedMe,
   UserProfile,
+  warmDashboardData,
 } from "@/lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 
@@ -56,8 +57,16 @@ export default function UserAccountPage() {
         router.replace("/");
         return;
       }
+      const cachedMe = getCachedMe();
+      const cachedAnalysis = getCachedData<AnalysisOverview>("analysis");
+      if (cachedMe) setUser(cachedMe);
+      if (cachedAnalysis) {
+        setAnalysis(cachedAnalysis);
+        setLoading(false);
+      }
       try {
         await load();
+        warmDashboardData();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load user profile.");
       } finally {
@@ -74,7 +83,12 @@ export default function UserAccountPage() {
   }
 
   if (loading) {
-    return <LoadingScreen />;
+    return (
+      <div className="min-h-screen">
+        <Navbar user={user} />
+        <LoadingScreen />
+      </div>
+    );
   }
 
   const kpis = analysis?.kpis;

@@ -64,7 +64,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
       <header className="sticky top-0 z-30 border-b border-zinc-800/70 bg-black/85 backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:h-16 sm:gap-4 sm:px-6">
           <div className="flex items-center gap-5">
-            <Link href={user ? "/projects" : "/"} prefetch={false} className="flex items-center gap-2.5 transition hover:opacity-90">
+            <Link href={user ? "/projects" : "/"} className="flex items-center gap-2.5 transition hover:opacity-90">
               <img
                 src="/logo.png"
                 alt="Project Hub"
@@ -85,7 +85,6 @@ export function Navbar({ user }: { user: UserProfile | null }) {
                     <Link
                       key={href}
                       href={href}
-                      prefetch={false}
                       aria-current={active ? "page" : undefined}
                       className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                         active
@@ -163,7 +162,6 @@ export function Navbar({ user }: { user: UserProfile | null }) {
 
                     <Link
                       href="/account"
-                      prefetch={false}
                       role="menuitem"
                       onClick={() => setMenuOpen(false)}
                       className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition ${
@@ -209,7 +207,6 @@ export function Navbar({ user }: { user: UserProfile | null }) {
                 <Link
                   key={href}
                   href={href}
-                  prefetch={false}
                   aria-current={active ? "page" : undefined}
                   className={`flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-medium transition ${
                     active

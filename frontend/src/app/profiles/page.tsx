@@ -19,6 +19,7 @@ import {
   GlobalProfileRow,
   UserProfile,
   WalletBalanceEntry,
+  warmDashboardData,
 } from "@/lib/api";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/firebase";
 
@@ -69,8 +70,16 @@ export default function ProfilesPage() {
         router.replace("/");
         return;
       }
+      const cachedMe = getCachedMe();
+      const cachedProfiles = getCachedData<{ profiles: GlobalProfileRow[] }>("profiles");
+      if (cachedMe) setUser(cachedMe);
+      if (cachedProfiles?.profiles) {
+        setProfiles(cachedProfiles.profiles);
+        setLoading(false);
+      }
       try {
         await reload();
+        warmDashboardData();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load profiles.");
       } finally {
@@ -113,7 +122,12 @@ export default function ProfilesPage() {
   }, [profiles, selectedId]);
 
   if (loading) {
-    return <LoadingScreen />;
+    return (
+      <div className="min-h-screen">
+        <Navbar user={user} />
+        <LoadingScreen />
+      </div>
+    );
   }
 
   return (

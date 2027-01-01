@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 import httpx
 from eth_account import Account
@@ -66,6 +67,7 @@ from store import (
 settings = get_settings()
 
 app = FastAPI(title="Web3 Project Hub API", version="1.0.0")
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,

@@ -6,8 +6,8 @@ const nextConfig = {
   },
   experimental: {
     staleTimes: {
-      dynamic: 0,
-      static: 0,
+      dynamic: 30,
+      static: 180,
     },
   },
 };

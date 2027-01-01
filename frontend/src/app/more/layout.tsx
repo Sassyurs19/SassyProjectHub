@@ -40,13 +40,20 @@ export default function MoreLayout({ children }: { children: React.ReactNode }) 
     });
   }, [router]);
 
-  if (!user && !failed) return <LoadingScreen />;
+  if (!user && !failed) {
+    return (
+      <div className="min-h-screen">
+        <Navbar user={null} />
+        <LoadingScreen />
+      </div>
+    );
+  }
   return (
     <div className="min-h-screen">
       <Navbar user={user} />
       <main className="mx-auto max-w-5xl px-4 pb-28 pt-8 sm:px-8 sm:pt-12">
         {path.startsWith("/more/") && (
-          <Link href="/more" prefetch={false} className="mb-6 inline-flex items-center gap-2 text-sm text-zinc-400 hover:text-white">
+          <Link href="/more" className="mb-6 inline-flex items-center gap-2 text-sm text-zinc-400 hover:text-white">
             <ArrowLeft size={16} /> More
           </Link>
         )}

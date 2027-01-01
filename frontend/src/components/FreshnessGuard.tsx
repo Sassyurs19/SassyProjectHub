@@ -7,7 +7,8 @@ import { clearApiCache } from "@/lib/api";
 import { CLIENT_BUILD_ID } from "@/lib/buildVersion";
 
 const RELOAD_GUARD_KEY = "hub_reloaded_for_build";
-const CHECK_INTERVAL_MS = 30_000;
+const CHECK_INTERVAL_MS = 45_000;
+const MIN_CHECK_GAP_MS = 15_000;
 
 async function clearBrowserCaches() {
   clearApiCache();
@@ -46,8 +47,8 @@ function forceFreshReload(tag: string) {
 export function FreshnessGuard() {
   const pathname = usePathname();
   const checkingRef = useRef(false);
+  const lastCheckAtRef = useRef(0);
 
-  // Strip temporary ?_fresh=... query param so URLs stay clean.
   useEffect(() => {
     if (typeof window === "undefined") return;
     const url = new URL(window.location.href);
@@ -58,20 +59,17 @@ export function FreshnessGuard() {
     }
   }, [pathname]);
 
-  // Clear stale service workers / Cache Storage on initial boot.
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    clearBrowserCaches().catch(() => {});
-  }, []);
-
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    const checkVersion = async () => {
+    const checkVersion = async (force = false) => {
       if (checkingRef.current || document.visibilityState === "hidden") return;
+      const now = Date.now();
+      if (!force && now - lastCheckAtRef.current < MIN_CHECK_GAP_MS) return;
+      lastCheckAtRef.current = now;
       checkingRef.current = true;
       try {
-        const res = await fetch(`/build-version.json?t=${Date.now()}`, {
+        const res = await fetch(`/build-version.json?t=${now}`, {
           cache: "no-store",
           headers: { "Cache-Control": "no-cache" },
         });
@@ -94,10 +92,13 @@ export function FreshnessGuard() {
     };
 
     const onVisibility = () => {
-      if (document.visibilityState === "visible") checkVersion();
+      if (document.visibilityState === "visible") void checkVersion(false);
+    };
+    const onFocus = () => {
+      void checkVersion(false);
     };
     const onPageShow = (ev: PageTransitionEvent) => {
-      if (ev.persisted) checkVersion();
+      if (ev.persisted) void checkVersion(true);
     };
     const isChunkError = (msg: string) =>
       /ChunkLoadError|Loading chunk \d+ failed|Failed to fetch dynamically imported module/i.test(
@@ -111,9 +112,9 @@ export function FreshnessGuard() {
       if (isChunkError(reason)) forceFreshReload(`chunk-${Date.now()}`);
     };
 
-    checkVersion();
-    const timer = window.setInterval(checkVersion, CHECK_INTERVAL_MS);
-    window.addEventListener("focus", checkVersion);
+    void checkVersion(false);
+    const timer = window.setInterval(() => void checkVersion(false), CHECK_INTERVAL_MS);
+    window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pageshow", onPageShow);
     window.addEventListener("error", onError);
@@ -121,7 +122,7 @@ export function FreshnessGuard() {
 
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("focus", checkVersion);
+      window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pageshow", onPageShow);
       window.removeEventListener("error", onError);
