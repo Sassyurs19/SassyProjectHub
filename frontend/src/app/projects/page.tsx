@@ -6,11 +6,16 @@ import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
 import {
   ArrowUpRight,
-  Ban,
+  BarChart3,
+  CalendarClock,
   CheckCircle2,
-  Cpu,
+  Fuel,
+  History,
+  Percent,
   Plus,
+  ShieldCheck,
   Sparkles,
+  Users,
   X,
   Zap,
 } from "lucide-react";
@@ -27,6 +32,7 @@ import {
   fetchProjects,
   getCachedData,
   getCachedMe,
+  isActiveJoinedProject,
   ProjectSummary,
   UserProfile,
   warmDashboardData,
@@ -43,10 +49,10 @@ export default function ProjectsHubPage() {
     isFirebaseConfigured ? !getCachedData<{ projects: ProjectSummary[] }>("projects") : true
   );
   const [error, setError] = useState<string | null>(null);
-  const [buzzingSlug, setBuzzingSlug] = useState<string | null>(null);
+  const [busySlug, setBusySlug] = useState<string | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [nowMs, setNowMs] = useState<number>(0);
-  const { deck, startBuzz, closeDeck, abortAndClose } = useCommandDeck();
+  const { deck, startBuzz, startVerify, closeDeck, abortAndClose } = useCommandDeck();
 
   useEffect(() => {
     setNowMs(Date.now());
@@ -91,7 +97,7 @@ export default function ProjectsHubPage() {
   }, [loadAll, router]);
 
   async function handleQuickBuzz(proj: ProjectSummary) {
-    setBuzzingSlug(proj.slug);
+    setBusySlug(proj.slug);
     try {
       await startBuzz({
         slug: proj.slug,
@@ -101,7 +107,21 @@ export default function ProjectsHubPage() {
         onComplete: loadAll,
       });
     } finally {
-      setBuzzingSlug(null);
+      setBusySlug(null);
+    }
+  }
+
+  async function handleQuickVerify(proj: ProjectSummary) {
+    setBusySlug(proj.slug);
+    try {
+      await startVerify({
+        slug: proj.slug,
+        estimatedTotal: proj.total_accounts,
+        title: `${proj.name} · Verify & Sync`,
+        onComplete: loadAll,
+      });
+    } finally {
+      setBusySlug(null);
     }
   }
 
@@ -114,44 +134,41 @@ export default function ProjectsHubPage() {
     );
   }
 
-  const checkinProjects = projects.filter(
-    (p) =>
-      p.adapter !== "titanx" &&
-      p.slug !== "titanx" &&
-      p.adapter !== "kin" &&
-      p.slug !== "kin-id"
+  // Display ONLY joined & working projects (hides unavailable / unlinked entries).
+  const activeProjects = projects.filter(isActiveJoinedProject);
+  const checkinProjects = activeProjects.filter(
+    (p) => p.adapter !== "kin" && p.slug !== "kin-id"
   );
-  const kinProject = projects.find(
+  const kinProject = activeProjects.find(
     (p) => p.adapter === "kin" || p.slug === "kin-id"
   );
-  const activeCount = projects.filter(
-    (p) => p.adapter !== "titanx" && p.slug !== "titanx"
-  ).length;
-  const totalScoreAll = checkinProjects.reduce((sum, p) => sum + p.total_score, 0);
-  const totalAccountsCheckin = checkinProjects.reduce((sum, p) => sum + p.total_accounts, 0);
-  const totalDoneCheckin = checkinProjects.reduce((sum, p) => sum + p.checked_in_today, 0);
-  const totalPendingCheckin = Math.max(0, totalAccountsCheckin - totalDoneCheckin);
+
+  const totalAccounts = checkinProjects.reduce((sum, p) => sum + p.total_accounts, 0);
+  const totalDone = checkinProjects.reduce((sum, p) => sum + p.checked_in_today, 0);
+  const totalPending = Math.max(0, totalAccounts - totalDone);
+  const totalScore = checkinProjects.reduce((sum, p) => sum + p.total_score, 0);
+  const completionPct = totalAccounts > 0 ? Math.round((totalDone / totalAccounts) * 100) : 0;
   const fourDRoadmap = nowMs > 0 ? getFourDLabsCountdownSummary(nowMs) : null;
 
   return (
     <div className="min-h-screen">
       <Navbar user={user} />
 
-      <main className="mx-auto max-w-5xl space-y-5 px-4 pb-28 pt-8 sm:px-8 sm:pt-10">
-        {/* Header matching Kin ID monochrome obsidian theme */}
+      <main className="mx-auto max-w-5xl space-y-6 px-4 pb-28 pt-8 sm:px-8 sm:pt-10">
+        {/* Clean Header */}
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
                 Projects
               </h1>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-zinc-400" />
-                {activeCount} Active
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                {activeProjects.length} Active
               </span>
             </div>
             <p className="mt-1 font-[family-name:var(--font-mono)] text-xs text-zinc-400">
-              Manage workspaces · Encrypted key vaults · Automated daily runs
+              Active joined workspaces · Live wallet counts &amp; automated check-ins
             </p>
           </div>
 
@@ -164,43 +181,58 @@ export default function ProjectsHubPage() {
           </button>
         </header>
 
-        {/* Monochrome KPI Row matching Kin ID */}
+        {/* Accurate Recounts from Working Joined Projects Only */}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <KpiCard
-            label="4DLabs Today"
-            value={`${totalDoneCheckin}`}
-            unit={`/ ${totalAccountsCheckin}`}
-            sub={totalPendingCheckin === 0 ? "All wallets completed" : `${totalPendingCheckin} pending today`}
+            label="Checked In Today"
+            value={`${totalDone}`}
+            unit={`/ ${totalAccounts}`}
+            sub={totalPending === 0 ? "All wallets completed" : `${totalPending} pending today`}
             icon={<CheckCircle2 className="h-3.5 w-3.5 text-zinc-400" />}
           />
           <KpiCard
-            label="4DLabs Score"
-            value={totalScoreAll.toLocaleString()}
+            label="Verified Score"
+            value={totalScore.toLocaleString()}
             unit="pts"
-            sub="Combined Prelude points"
+            sub={`Across ${totalAccounts} wallet${totalAccounts === 1 ? "" : "s"}`}
             icon={<Sparkles className="h-3.5 w-3.5 text-zinc-400" />}
           />
           <KpiCard
-            label="Kin Balance"
-            value={Number(kinProject?.kin_balance || 0).toLocaleString(undefined, {
-              maximumFractionDigits: 2,
-            })}
-            unit="KIN"
-            sub={kinProject?.kin_linked ? "Session linked" : "Waiting for sync"}
-            icon={<Zap className="h-3.5 w-3.5 text-zinc-400" />}
+            label="Completion"
+            value={`${completionPct}%`}
+            sub={totalPending === 0 ? "Ready for next UTC cycle" : `${totalPending} awaiting Buzz`}
+            icon={<Percent className="h-3.5 w-3.5 text-zinc-400" />}
           />
-          <KpiCard
-            label="Kin Miner"
-            value={
-              !kinProject?.kin_linked
-                ? "Unlinked"
-                : kinProject.kin_is_mining
-                  ? "Active"
-                  : "Idle"
-            }
-            sub="Cycle: 6h · Auto-mint"
-            icon={<Cpu className="h-3.5 w-3.5 text-zinc-400" />}
-          />
+          {kinProject ? (
+            <KpiCard
+              label="Kin Balance"
+              value={Number(kinProject.kin_balance || 0).toLocaleString(undefined, {
+                maximumFractionDigits: 2,
+              })}
+              unit="KIN"
+              sub={kinProject.kin_is_mining ? "Auto-miner active" : "Auto-miner idle"}
+              icon={<Zap className="h-3.5 w-3.5 text-zinc-400" />}
+            />
+          ) : (
+            <KpiCard
+              label="TGE Window"
+              value={
+                fourDRoadmap
+                  ? fourDRoadmap.token.ended
+                    ? "Live"
+                    : `${fourDRoadmap.token.days}d`
+                  : "—"
+              }
+              sub={
+                fourDRoadmap
+                  ? fourDRoadmap.s1.ended
+                    ? "Season 1 Complete · $4D Launch"
+                    : `Season 1 · ${fourDRoadmap.s1.days}d left`
+                  : "4DLabs Roadmap"
+              }
+              icon={<CalendarClock className="h-3.5 w-3.5 text-zinc-400" />}
+            />
+          )}
         </div>
 
         {error && (
@@ -209,49 +241,45 @@ export default function ProjectsHubPage() {
           </div>
         )}
 
-        {/* Project Cards Grid matching Kin ID matte obsidian cards */}
-        <div className="grid gap-3.5 sm:grid-cols-2">
-          {projects.map((proj) => {
+        {/* Active Joined Workspaces */}
+        <div
+          className={`grid gap-4 ${
+            activeProjects.length > 1 ? "lg:grid-cols-2" : "grid-cols-1"
+          }`}
+        >
+          {activeProjects.map((proj) => {
             const pct =
               proj.total_accounts > 0
                 ? Math.round((proj.checked_in_today / proj.total_accounts) * 100)
                 : 0;
-            const isTitanX = proj.adapter === "titanx" || proj.slug === "titanx";
             const isKin = proj.adapter === "kin" || proj.slug === "kin-id";
             const is4D = proj.adapter === "4dlabs";
+            const isComplete = !isKin && proj.total_accounts > 0 && !proj.pending_today;
 
             const statusLabel = isKin
-              ? !proj.kin_linked
-                ? "Not Linked"
-                : proj.kin_is_mining
-                  ? "Mining"
-                  : "Idle"
-              : isTitanX
-                ? "Unavailable"
-                : proj.total_accounts > 0 && !proj.pending_today
-                  ? "Complete"
-                  : "Active";
+              ? proj.kin_is_mining
+                ? "Mining"
+                : "Linked · Idle"
+              : isComplete
+                ? "Complete"
+                : `${proj.pending_today} Pending`;
 
-            const isPositive = statusLabel === "Mining" || statusLabel === "Complete";
-
+            const isPositive = isComplete || (isKin && proj.kin_is_mining);
             const badgeCls = isPositive
               ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
-              : "border-zinc-700 bg-zinc-900 text-zinc-400";
-
-            const dotCls = isPositive ? "bg-emerald-400" : "bg-zinc-500";
+              : "border-sky-500/30 bg-sky-500/10 text-sky-300";
+            const dotCls = isPositive ? "bg-emerald-400" : "bg-sky-400";
 
             return (
               <section
                 key={proj.slug}
-                aria-disabled={isTitanX || undefined}
-                className={`flex flex-col justify-between rounded-2xl border border-zinc-800/70 bg-[#050505]/95 p-5 transition ${
-                  isTitanX ? "opacity-70" : "hover:border-zinc-700"
-                }`}
+                className="flex flex-col justify-between rounded-2xl border border-zinc-800/70 bg-[#050505]/95 p-6 transition hover:border-zinc-700"
               >
                 <div>
-                  <div className="mb-4 flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3.5">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-zinc-800/80 bg-black p-2">
+                  {/* Card Top Bar */}
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="flex items-center gap-4">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-zinc-800/80 bg-black p-2.5">
                         <ProjectLogo
                           slug={proj.slug}
                           adapter={proj.adapter}
@@ -259,156 +287,157 @@ export default function ProjectsHubPage() {
                         />
                       </div>
                       <div className="min-w-0">
-                        <h2
-                          className={`truncate text-lg font-semibold tracking-tight ${
-                            isTitanX ? "text-zinc-300" : "text-white"
-                          }`}
-                        >
-                          {proj.name}
-                        </h2>
-                        <div className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-wider text-zinc-500">
-                          {proj.chain} ·{" "}
-                          {isKin
-                            ? "6h Auto-Mint"
-                            : isTitanX
-                              ? `${proj.logged_in_count || 0}/${proj.total_accounts} Sessions`
-                              : proj.default_region}
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <h2 className="text-xl font-semibold tracking-tight text-white">
+                            {proj.name}
+                          </h2>
+                          <span
+                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold uppercase tracking-wider ${badgeCls}`}
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${dotCls} ${
+                                isKin && proj.kin_is_mining ? "animate-pulse" : ""
+                              }`}
+                            />
+                            {statusLabel}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
+                          {proj.chain} · {isKin ? "6h Auto-Mint" : `Region ${proj.default_region}`} ·{" "}
+                          {proj.description || "Verified daily workspace"}
                         </div>
                       </div>
                     </div>
 
-                    <span
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold uppercase tracking-wider ${badgeCls}`}
-                    >
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${dotCls} ${
-                          statusLabel === "Mining" ? "animate-pulse" : ""
-                        }`}
-                      />
-                      {statusLabel}
-                    </span>
+                    {/* Primary Controls */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {is4D && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleQuickVerify(proj)}
+                            disabled={busySlug === proj.slug || proj.total_accounts === 0}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800/80 bg-black px-3.5 py-2 font-[family-name:var(--font-mono)] text-xs font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                            Verify
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleQuickBuzz(proj)}
+                            disabled={busySlug === proj.slug || proj.pending_today === 0}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 font-[family-name:var(--font-mono)] text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-35"
+                          >
+                            <Zap className="h-3.5 w-3.5" />
+                            {busySlug === proj.slug ? "Running..." : "Buzz"}
+                          </button>
+                        </>
+                      )}
+                      <Link
+                        href={`/project?slug=${encodeURIComponent(proj.slug)}`}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800/80 bg-zinc-950 px-3.5 py-2 font-[family-name:var(--font-mono)] text-xs font-medium text-white transition hover:border-zinc-600 hover:bg-zinc-900 focus-visible:ring-2 focus-visible:ring-white"
+                      >
+                        Open Workspace
+                        <ArrowUpRight className="h-3.5 w-3.5 text-zinc-400" />
+                      </Link>
+                    </div>
                   </div>
 
-                  <p className="mb-4 text-xs leading-relaxed text-zinc-400">
-                    {proj.description || "Daily check-in and score tracker."}
-                  </p>
-
-                  {/* Inner matte status bar matching Kin ID sub-panels */}
-                  <div className="rounded-xl border border-zinc-800/60 bg-black/60 p-3.5">
-                    <div className="flex items-center justify-between gap-2 font-[family-name:var(--font-mono)] text-[11px] tabular-nums">
+                  {/* Clean Inset Telemetry Panel */}
+                  <div className="mt-5 rounded-xl border border-zinc-800/60 bg-black/60 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-[family-name:var(--font-mono)] text-xs tabular-nums">
                       <span className="text-zinc-500">
-                        {isKin ? "SESSION" : isTitanX ? "TRADED TODAY" : "CHECK-INS"}{" "}
-                        <strong className="ml-1 font-semibold text-white">
+                        {isKin ? "SESSION" : "DAILY PROGRESS"}{" "}
+                        <strong className="ml-1.5 font-semibold text-white">
                           {isKin
-                            ? proj.kin_linked
-                              ? "Linked"
-                              : "Not linked"
-                            : `${proj.checked_in_today} / ${proj.total_accounts}`}
+                            ? "Linked"
+                            : `${proj.checked_in_today} / ${proj.total_accounts} (${pct}%)`}
                         </strong>
                       </span>
                       <span className="text-zinc-500">
-                        {isKin ? "BAL" : isTitanX ? "VOL" : "SCORE"}{" "}
-                        <strong className="ml-1 font-semibold text-white">
+                        {isKin ? "BALANCE" : "TOTAL SCORE"}{" "}
+                        <strong className="ml-1.5 font-semibold text-white">
                           {isKin
                             ? `${Number(proj.kin_balance || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} KIN`
-                            : isTitanX
-                              ? `$${Number(proj.total_volume || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
-                              : `${proj.total_score.toLocaleString()} pts`}
+                            : `${proj.total_score.toLocaleString()} pts`}
                         </strong>
                       </span>
                     </div>
 
-                    <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-zinc-900">
+                    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-zinc-900">
                       <div
                         className="h-full rounded-full bg-white transition-all duration-300"
                         style={{
-                          width: `${
-                            isKin
-                              ? proj.kin_is_mining
-                                ? 100
-                                : proj.kin_linked
-                                  ? 35
-                                  : 0
-                              : pct
-                          }%`,
+                          width: `${isKin ? (proj.kin_is_mining ? 100 : 40) : pct}%`,
                         }}
                       />
                     </div>
 
                     {is4D && fourDRoadmap && (
-                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/60 pt-2 font-[family-name:var(--font-mono)] text-[10px] text-zinc-400">
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/60 pt-2.5 font-[family-name:var(--font-mono)] text-[10px] text-zinc-400">
                         <span>
                           {fourDRoadmap.s1.ended
-                            ? "SEASON 1 · DONE"
-                            : `SEASON 1 · ${fourDRoadmap.s1.days}D LEFT`}
+                            ? "SEASON 1 · CONCLUDED"
+                            : `SEASON 1 · ${fourDRoadmap.s1.days}D REMAINING`}
                         </span>
                         <span className="text-zinc-200">
                           {fourDRoadmap.token.ended
-                            ? "$4D LAUNCH WINDOW"
-                            : `$4D TGE · ${fourDRoadmap.token.days}D`}
+                            ? "$4D TOKEN LAUNCH WINDOW"
+                            : `$4D TOKEN LAUNCH · IN ${fourDRoadmap.token.days} DAYS`}
                         </span>
                       </div>
                     )}
                   </div>
                 </div>
 
-                <div className="mt-4 flex items-center gap-2.5">
-                  {isTitanX ? (
-                    <button
-                      type="button"
-                      disabled
-                      aria-disabled="true"
-                      className="inline-flex flex-1 cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-zinc-800/70 bg-zinc-900/50 px-4 py-2 font-[family-name:var(--font-mono)] text-xs font-medium text-zinc-500"
-                    >
-                      <Ban className="h-3.5 w-3.5" />
-                      Unavailable
-                    </button>
-                  ) : (
+                {/* Proper Direct Routes Strip */}
+                {!isKin && (
+                  <div className="mt-4 flex flex-wrap items-center gap-2 font-[family-name:var(--font-mono)] text-[11px]">
                     <Link
                       href={`/project?slug=${encodeURIComponent(proj.slug)}`}
-                      prefetch={false}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-zinc-800/80 bg-zinc-950 px-4 py-2 font-[family-name:var(--font-mono)] text-xs font-medium text-white transition hover:border-zinc-600 hover:bg-zinc-900 focus-visible:ring-2 focus-visible:ring-white"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800/70 bg-black/50 px-3 py-1.5 text-zinc-300 transition hover:border-zinc-600 hover:text-white"
                     >
-                      Open Workspace
-                      <ArrowUpRight className="h-3.5 w-3.5 text-zinc-400" />
+                      <Users className="h-3 w-3 text-zinc-400" />
+                      {proj.total_accounts} Wallets
                     </Link>
-                  )}
-
-                  {is4D && (
-                    <button
-                      onClick={() => handleQuickBuzz(proj)}
-                      disabled={buzzingSlug === proj.slug || proj.pending_today === 0}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 font-[family-name:var(--font-mono)] text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-35"
+                    <Link
+                      href="/analysis"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800/70 bg-black/50 px-3 py-1.5 text-zinc-300 transition hover:border-zinc-600 hover:text-white"
                     >
-                      <Zap className="h-3.5 w-3.5" />
-                      {buzzingSlug === proj.slug ? "Running..." : "Buzz"}
-                    </button>
-                  )}
-                </div>
+                      <BarChart3 className="h-3 w-3 text-zinc-400" />
+                      Analytics &amp; Trophies
+                    </Link>
+                    <Link
+                      href={`/history?project=${encodeURIComponent(proj.slug)}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800/70 bg-black/50 px-3 py-1.5 text-zinc-300 transition hover:border-zinc-600 hover:text-white"
+                    >
+                      <History className="h-3 w-3 text-zinc-400" />
+                      UTC History
+                    </Link>
+                    <Link
+                      href="/more/gas-distributor"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800/70 bg-black/50 px-3 py-1.5 text-zinc-300 transition hover:border-zinc-600 hover:text-white"
+                    >
+                      <Fuel className="h-3 w-3 text-zinc-400" />
+                      Gas Distributor
+                    </Link>
+                  </div>
+                )}
               </section>
             );
           })}
 
-          {/* Add Next Project Card matching Kin ID obsidian theme */}
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="flex min-h-[220px] flex-col items-start justify-between rounded-2xl border border-dashed border-zinc-800/70 bg-[#050505]/55 p-5 text-left transition hover:border-zinc-700 hover:bg-[#050505]/85 focus-visible:ring-2 focus-visible:ring-white"
-          >
-            <div className="flex w-full items-center justify-between">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-800/80 bg-black text-zinc-400">
-                <Plus size={18} />
-              </div>
-              <ArrowUpRight className="text-zinc-600" size={16} />
+          {!activeProjects.length && (
+            <div className="rounded-2xl border border-zinc-800/70 bg-[#050505]/95 p-10 text-center">
+              <p className="text-sm text-zinc-400">No active joined projects yet.</p>
+              <button
+                onClick={() => setShowAddModal(true)}
+                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 font-[family-name:var(--font-mono)] text-xs font-semibold text-black hover:bg-zinc-200"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add First Project
+              </button>
             </div>
-            <div className="mt-4">
-              <h2 className="text-lg font-semibold tracking-tight text-white">
-                Add Next Project
-              </h2>
-              <p className="mt-1 font-[family-name:var(--font-mono)] text-[11px] leading-relaxed text-zinc-500">
-                Reuses existing Chrome profiles, socials &amp; wallet addresses automatically.
-              </p>
-            </div>
-          </button>
+          )}
         </div>
       </main>
 

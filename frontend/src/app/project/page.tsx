@@ -269,6 +269,12 @@ function ProjectWorkspaceInner() {
     }
   }
 
+  useEffect(() => {
+    if (slug.toLowerCase() === "titanx") {
+      router.replace("/projects");
+    }
+  }, [router, slug]);
+
   if (loading) {
     return (
       <div className="min-h-screen">

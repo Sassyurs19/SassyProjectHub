@@ -96,14 +96,19 @@ export default function HistoryPage() {
     return () => unsub();
   }, [load, router]);
 
-  const projects = useMemo(
-    () => Array.from(new Map(rows.map((r) => [r.project_slug, r.project_name])).entries()).sort(),
+  const activeRows = useMemo(
+    () => rows.filter((r) => r.project_slug !== "titanx" && r.project_slug !== "kin-id"),
     [rows]
+  );
+
+  const projects = useMemo(
+    () => Array.from(new Map(activeRows.map((r) => [r.project_slug, r.project_name])).entries()).sort(),
+    [activeRows]
   );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return rows.filter((r) => {
+    return activeRows.filter((r) => {
       if (statusFilter !== "all" && r.status !== statusFilter) return false;
       if (projectFilter !== "all" && r.project_slug !== projectFilter) return false;
       if (day && !r.timestamp.startsWith(day)) return false;
@@ -307,7 +312,7 @@ export default function HistoryPage() {
           <div>
             <h1 className="text-3xl font-semibold tracking-tight text-white">History</h1>
             <p className="mt-1.5 text-sm text-zinc-400">
-              Latest {rows.length} records · Grouped by UTC day
+              Latest {activeRows.length} records · Grouped by UTC day
             </p>
           </div>
           <div className="flex gap-2.5">

@@ -24,6 +24,7 @@ import {
   fetchMe,
   getCachedData,
   getCachedMe,
+  isActiveJoinedProject,
   UserProfile,
   warmDashboardData,
 } from "@/lib/api";
@@ -91,7 +92,9 @@ export default function UserAccountPage() {
     );
   }
 
-  const kpis = analysis?.kpis;
+  const activeProjectCount = analysis
+    ? analysis.projects.filter(isActiveJoinedProject).length
+    : 0;
 
   return (
     <div className="min-h-screen">
@@ -166,17 +169,17 @@ export default function UserAccountPage() {
             </section>
 
             {/* Account Metrics */}
-            {kpis && (
+            {analysis?.kpis && (
               <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-                <MetricTile label="Projects Owned" value={String(kpis.total_projects)} />
-                <MetricTile label="Chrome Profiles" value={String(kpis.total_profiles)} />
+                <MetricTile label="Active Projects" value={String(activeProjectCount)} />
+                <MetricTile label="Chrome Profiles" value={String(analysis.kpis.total_profiles)} />
                 <MetricTile
                   label="Encrypted Keys"
-                  value={`${kpis.keys_configured} / ${kpis.total_profiles}`}
+                  value={`${analysis.kpis.keys_configured} / ${analysis.kpis.total_profiles}`}
                 />
                 <MetricTile
                   label="Total Score"
-                  value={`${kpis.total_score} pts`}
+                  value={`${analysis.kpis.total_score} pts`}
                   icon={<Trophy className="h-4 w-4 text-emerald-400" />}
                 />
               </section>

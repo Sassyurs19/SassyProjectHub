@@ -36,6 +36,14 @@ export interface ProjectSummary {
   kin_last_mined_at?: string;
 }
 
+export function isActiveJoinedProject(proj: ProjectSummary): boolean {
+  const adapter = (proj.adapter || "").toLowerCase();
+  const slug = (proj.slug || "").toLowerCase();
+  if (adapter === "titanx" || slug === "titanx") return false;
+  if (adapter === "kin" || slug === "kin-id") return Boolean(proj.kin_linked);
+  return true;
+}
+
 export interface AccountRow {
   id: string;
   profile_name: string;

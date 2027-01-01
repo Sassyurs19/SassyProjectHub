@@ -36,6 +36,7 @@ import {
   fetchMe,
   getCachedData,
   getCachedMe,
+  isActiveJoinedProject,
   KinLeaderboardResponse,
   KinStatusResponse,
   ProjectSummary,
@@ -307,13 +308,24 @@ export default function AnalysisPage() {
     return () => unsub();
   }, [load, router]);
 
+  const tabs: ProjectSummary[] = useMemo(() => {
+    if (!data?.projects?.length) return [];
+    const order = (p: ProjectSummary) =>
+      p.adapter === "4dlabs" || p.slug === "4dlabs"
+        ? 0
+        : p.adapter === "kin" || p.slug === "kin-id"
+          ? 1
+          : 2;
+    return data.projects.filter(isActiveJoinedProject).sort((a, b) => order(a) - order(b));
+  }, [data]);
+
   useEffect(() => {
-    if (!data?.projects?.length) return;
-    if (!data.projects.some((p) => p.slug === activeSlug)) {
-      const prefer = data.projects.find((p) => p.adapter === "4dlabs") || data.projects[0];
+    if (!tabs.length) return;
+    if (!tabs.some((p) => p.slug === activeSlug)) {
+      const prefer = tabs.find((p) => p.adapter === "4dlabs") || tabs[0];
       if (prefer) setActiveSlug(prefer.slug);
     }
-  }, [activeSlug, data]);
+  }, [activeSlug, tabs]);
 
   useEffect(() => {
     if (activeSlug === "kin-id" && !kinStatus && !kinLoading && !kinError && user) {
@@ -336,19 +348,6 @@ export default function AnalysisPage() {
       setSyncing(false);
     }
   }
-
-  const tabs: ProjectSummary[] = useMemo(() => {
-    if (!data?.projects?.length) return [];
-    const order = (p: ProjectSummary) =>
-      p.adapter === "4dlabs" || p.slug === "4dlabs"
-        ? 0
-        : p.adapter === "kin" || p.slug === "kin-id"
-          ? 1
-          : p.adapter === "titanx" || p.slug === "titanx"
-            ? 2
-            : 3;
-    return [...data.projects].sort((a, b) => order(a) - order(b));
-  }, [data]);
 
   const kinEntries = useMemo(
     () => extractKinEntries(kinBoard?.leaderboard),
@@ -415,8 +414,8 @@ export default function AnalysisPage() {
           </div>
         )}
 
-        {/* Separate Project Tab Switcher with Crisp B&W Original Logos */}
-        {tabs.length > 0 && (
+        {/* Show switcher only when multiple joined working projects exist */}
+        {tabs.length > 1 && (
           <div
             role="tablist"
             aria-label="Project analytics tabs"
@@ -424,7 +423,6 @@ export default function AnalysisPage() {
           >
             {tabs.map((proj) => {
               const selected = proj.slug === activeProj?.slug;
-              const isTitan = proj.adapter === "titanx" || proj.slug === "titanx";
               return (
                 <button
                   key={proj.slug}
@@ -451,15 +449,6 @@ export default function AnalysisPage() {
                     />
                   </span>
                   <span>{proj.name}</span>
-                  {isTitan && (
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                        selected ? "bg-black/10 text-zinc-700" : "bg-zinc-900 text-zinc-500"
-                      }`}
-                    >
-                      Off
-                    </span>
-                  )}
                 </button>
               );
             })}
