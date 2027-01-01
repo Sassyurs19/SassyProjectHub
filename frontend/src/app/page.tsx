@@ -13,6 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 
+import { BrandMark } from "@/components/BrandMark";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { fetchMe } from "@/lib/api";
 import { getFirebaseAuth, googleProvider, isFirebaseConfigured } from "@/lib/firebase";
@@ -78,28 +79,25 @@ export default function LandingPage() {
   return (
     <main className="relative flex min-h-screen flex-col justify-between overflow-hidden">
 
-      {/* Clean Render-style Glass Header */}
-      <header className="sticky top-0 z-30 border-b border-zinc-800/60 bg-black/45 backdrop-blur-xl">
+      {/* Clean Obsidian Header */}
+      <header className="sticky top-0 z-30 border-b border-zinc-800/70 bg-black/90">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-8">
-          <div className="flex items-center gap-3">
-            <img
-              src="/logo.png"
-              alt="Project Hub"
-              className="h-9 w-9 shrink-0 object-contain drop-shadow-[0_2px_10px_rgba(255,255,255,0.2)]"
-            />
-            <span className="text-sm font-semibold tracking-tight text-white">
-              Project Hub
-            </span>
-          </div>
+          <BrandMark />
 
-          <nav className="hidden items-center gap-6 text-xs text-zinc-400 md:flex">
-            <a href="#preview" className="transition hover:text-white">
+          <nav className="hidden items-center gap-1 rounded-full border border-zinc-800/80 bg-[#050505] p-1 text-xs md:flex">
+            <a
+              href="#preview"
+              className="rounded-full px-4 py-1.5 font-medium text-zinc-300 transition hover:bg-zinc-900 hover:text-white"
+            >
               Console
             </a>
-            <a href="#architecture" className="transition hover:text-white">
+            <a
+              href="#architecture"
+              className="rounded-full px-4 py-1.5 font-medium text-zinc-300 transition hover:bg-zinc-900 hover:text-white"
+            >
               Architecture
             </a>
-            <span className="inline-flex items-center gap-1.5 font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
+            <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-[family-name:var(--font-mono)] text-[10px] text-zinc-400">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
               BSC Mainnet
             </span>
@@ -328,7 +326,7 @@ export default function LandingPage() {
       </section>
 
       <footer className="relative z-10 border-t border-zinc-800/60 bg-black/80 px-4 py-5 text-center font-[family-name:var(--font-mono)] text-[11px] text-zinc-500">
-        Project Hub
+        SassyProject Hub
       </footer>
     </main>
   );

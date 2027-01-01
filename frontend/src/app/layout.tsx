@@ -5,9 +5,9 @@ import { RenderHeroBackground } from "@/components/RenderHeroBackground";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Project Hub",
+  title: "SassyProject Hub",
   description:
-    "Black & white Web3 project management suite for Chrome profiles, hidden key vaults, daily Buzz check-ins, analytics, and history.",
+    "SassyProject Hub — Web3 workspace manager for Chrome profiles, encrypted key vaults, daily Buzz check-ins, analytics, and history.",
   icons: {
     icon: "/logo.png",
   },
