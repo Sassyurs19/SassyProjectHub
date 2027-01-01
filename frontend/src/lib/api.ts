@@ -124,6 +124,7 @@ export interface BuzzEvent {
   total?: number;
   profile_id?: string;
   profile_name?: string;
+  metamask_address?: string;
   status?: string;
   region?: string;
   tx_hash?: string;
@@ -816,6 +817,7 @@ export interface TitanXStreamEvent {
   total?: number;
   profile_id?: string;
   profile_name?: string;
+  metamask_address?: string;
   status?: string;
   reason?: string;
   error?: string;

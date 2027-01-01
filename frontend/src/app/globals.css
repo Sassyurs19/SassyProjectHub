@@ -196,11 +196,6 @@ body {
   animation: bar-shimmer 1.6s ease-in-out infinite;
 }
 
-.cmd-terminal-mask {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.72) 24%, #000 48%, #000 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.72) 24%, #000 48%, #000 100%);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .animate-hub-loader-in,
   .animate-cmd-slide-up,

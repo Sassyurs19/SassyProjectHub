@@ -53,7 +53,7 @@ function shortAddr(addr?: string) {
 
 function fmtPts(val: number | null | undefined): string {
   if (val === null || val === undefined) return "—";
-  return Number.isInteger(val) ? String(val) : String(val);
+  return val.toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
 
 type KinBoardEntry = {
@@ -123,14 +123,16 @@ function StatCard({
   value: string;
 }) {
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5">
+    <div className="rounded-2xl border border-zinc-800/75 bg-[#050505]/95 p-5">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-zinc-400">{label}</span>
+        <span className="font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-wider text-zinc-500">
+          {label}
+        </span>
         <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${iconTone}`}>
           {icon}
         </span>
       </div>
-      <div className="truncate text-xl font-semibold tracking-tight text-white tabular-nums sm:text-2xl">
+      <div className="truncate font-[family-name:var(--font-mono)] text-xl font-semibold tracking-tight text-white tabular-nums sm:text-2xl">
         {value}
       </div>
     </div>
@@ -459,7 +461,7 @@ export default function AnalysisPage() {
         {data && activeProj && isActive4d && (
           <section role="tabpanel" aria-label="4DLabs analytics" className="space-y-6">
             {/* Project Action Header Card */}
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/75 bg-[#050505]/95 p-5 sm:p-6">
               <div className="flex items-center gap-4">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-zinc-800/80 bg-zinc-900 p-2.5">
                   <ProjectLogo slug={activeProj.slug} adapter={activeProj.adapter} name={activeProj.name} />
@@ -536,11 +538,15 @@ export default function AnalysisPage() {
 
             {/* Activity Chart + Full Trophy Leaderboard */}
             <div className="report-charts grid gap-4 lg:grid-cols-12">
-              <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 p-5 sm:p-6 lg:col-span-5">
+              <div className="flex flex-col justify-between rounded-2xl border border-zinc-800/75 bg-[#050505]/95 p-5 sm:p-6 lg:col-span-5">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-base font-semibold text-white">14-Day Activity</h3>
-                    <p className="text-xs text-zinc-400">Confirmed vs failed check-ins (UTC)</p>
+                    <p className="text-xs text-zinc-400">
+                      {selectedDay
+                        ? `${selectedDay.date} · ${selectedDay.success} ok${selectedDay.failed ? ` · ${selectedDay.failed} fail` : ""} (+${selectedDay.score} pts)`
+                        : "Confirmed vs failed check-ins (UTC)"}
+                    </p>
                   </div>
                   <div className="flex items-center gap-3 text-xs">
                     <span className="inline-flex items-center gap-1.5 text-zinc-200">
@@ -552,48 +558,67 @@ export default function AnalysisPage() {
                   </div>
                 </div>
 
-                <div className="daily-bars flex h-44 items-end gap-1.5 pt-2 sm:h-52 sm:gap-2">
-                  {trend.map((day, idx) => {
-                    const total = day.success + day.failed;
-                    const successH = Math.round((day.success / peak) * 100);
-                    const failedH = Math.round((day.failed / peak) * 100);
-                    return (
-                      <div key={day.date} className="relative flex flex-1 flex-col items-center gap-1.5">
-                        <button
-                          type="button"
-                          className="absolute inset-0 z-10 sm:hidden"
-                          aria-label={`${day.date}, ${day.success} successful, ${day.failed} failed`}
-                          aria-pressed={selectedDay?.date === day.date}
-                          onClick={() => setSelectedDate(day.date)}
-                        />
-                        <div className="flex h-36 w-full flex-col justify-end gap-0.5 sm:h-40">
-                          {day.failed > 0 && (
-                            <div
-                              title={`${day.date}: ${day.failed} failed`}
-                              className="w-full rounded-t bg-rose-500/80"
-                              style={{ height: `${Math.max(4, failedH)}%` }}
-                            />
-                          )}
-                          {day.success > 0 ? (
-                            <div
-                              title={`${day.date}: ${day.success} success (+${day.score} pts)`}
-                              className="w-full rounded-t bg-white transition-all"
-                              style={{ height: `${Math.max(6, successH)}%` }}
-                            />
-                          ) : (
-                            total === 0 && <div className="h-1 w-full rounded bg-zinc-900" />
-                          )}
-                        </div>
-                        <span
-                          className={`font-[family-name:var(--font-mono)] text-[9px] text-zinc-500 ${
-                            idx % 2 === 1 ? "hidden sm:inline" : ""
-                          }`}
+                <div className="relative">
+                  {/* Reference Horizontal Gridlines */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bottom-5 top-2 flex flex-col justify-between"
+                  >
+                    <div className="border-t border-dashed border-zinc-800/70" />
+                    <div className="border-t border-dashed border-zinc-800/50" />
+                    <div className="border-t border-zinc-800/90" />
+                  </div>
+
+                  <div className="daily-bars relative z-10 flex h-44 items-end gap-1.5 pt-2 sm:h-52 sm:gap-2">
+                    {trend.map((day, idx) => {
+                      const total = day.success + day.failed;
+                      const successH = Math.round((day.success / peak) * 100);
+                      const failedH = Math.round((day.failed / peak) * 100);
+                      const isFocused = selectedDay?.date === day.date;
+                      return (
+                        <div
+                          key={day.date}
+                          onMouseEnter={() => setSelectedDate(day.date)}
+                          className="group relative flex flex-1 flex-col items-center gap-1.5"
                         >
-                          {day.date.slice(5)}
-                        </span>
-                      </div>
-                    );
-                  })}
+                          <button
+                            type="button"
+                            className="absolute inset-0 z-10 sm:hidden"
+                            aria-label={`${day.date}, ${day.success} successful, ${day.failed} failed`}
+                            aria-pressed={isFocused}
+                            onClick={() => setSelectedDate(day.date)}
+                          />
+                          <div className="flex h-36 w-full flex-col justify-end gap-0.5 sm:h-40">
+                            {day.failed > 0 && (
+                              <div
+                                title={`${day.date}: ${day.failed} failed`}
+                                className="w-full rounded-t bg-rose-500/85 transition-opacity group-hover:opacity-100"
+                                style={{ height: `${Math.max(4, failedH)}%` }}
+                              />
+                            )}
+                            {day.success > 0 ? (
+                              <div
+                                title={`${day.date}: ${day.success} success (+${day.score} pts)`}
+                                className={`w-full rounded-t transition-all ${
+                                  isFocused ? "bg-white" : "bg-zinc-300 group-hover:bg-white"
+                                }`}
+                                style={{ height: `${Math.max(6, successH)}%` }}
+                              />
+                            ) : (
+                              total === 0 && <div className="h-1 w-full rounded bg-zinc-900" />
+                            )}
+                          </div>
+                          <span
+                            className={`font-[family-name:var(--font-mono)] text-[9px] ${
+                              isFocused ? "text-zinc-200" : "text-zinc-500"
+                            } ${idx % 2 === 1 ? "hidden sm:inline" : ""}`}
+                          >
+                            {day.date.slice(5)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
                 {selectedDay && (
                   <div className="day-readout sm:hidden" aria-live="polite">
@@ -605,7 +630,7 @@ export default function AnalysisPage() {
               </div>
 
               {/* Ranked Leaderboard Card */}
-              <div className="flex flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950/90 lg:col-span-7">
+              <div className="flex flex-col overflow-hidden rounded-2xl border border-zinc-800/75 bg-[#050505]/95 lg:col-span-7">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-4">
                   <div>
                     <h3 className="text-base font-semibold text-white">Leaderboard</h3>

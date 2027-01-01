@@ -92,7 +92,7 @@ export function Navbar({ user }: { user: UserProfile | null }) {
                     key={href}
                     href={href}
                     aria-current={active ? "page" : undefined}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition lg:px-4 ${
                       active
                         ? "bg-white font-semibold text-black shadow-sm"
                         : "text-zinc-400 hover:bg-zinc-900 hover:text-white"

@@ -504,6 +504,7 @@ def _execute_verify_sequence(
             "total": total,
             "profile_id": pid,
             "profile_name": pname,
+            "metamask_address": mm_addr,
         }
 
         if not mm_addr or not Web3.is_address(mm_addr) or not acct.get("has_private_key"):
@@ -631,6 +632,7 @@ def _execute_verify_sequence(
                 "type": "result",
                 "profile_id": pid,
                 "profile_name": pname,
+                "metamask_address": mm_addr,
                 "status": "VerifiedDone",
                 "region": ver.get("last_location") or project.get("default_region", "ASN"),
                 "tx_hash": ver.get("onchain_tx_hash") or "",
@@ -647,6 +649,7 @@ def _execute_verify_sequence(
                 "type": "result",
                 "profile_id": pid,
                 "profile_name": pname,
+                "metamask_address": mm_addr,
                 "status": "VerifiedPending",
                 "website_score": ver.get("website_score"),
                 "checkin_score": ver.get("checkin_score"),
@@ -714,6 +717,7 @@ def _execute_buzz_sequence(
             "total": total,
             "profile_id": pid,
             "profile_name": pname,
+            "metamask_address": mm_addr,
         }
 
         if acct.get("checked_in_today"):
@@ -722,6 +726,7 @@ def _execute_buzz_sequence(
                 "type": "result",
                 "profile_id": pid,
                 "profile_name": pname,
+                "metamask_address": mm_addr,
                 "status": "Skipped",
                 "reason": "Already checked in today (UTC)",
             }
@@ -819,6 +824,7 @@ def _execute_buzz_sequence(
                     "type": "result",
                     "profile_id": pid,
                     "profile_name": pname,
+                    "metamask_address": mm_addr,
                     "status": "Skipped",
                     "reason": "Verified on BSC Mainnet: already checked in today",
                 }
@@ -850,6 +856,7 @@ def _execute_buzz_sequence(
                             "type": "result",
                             "profile_id": pid,
                             "profile_name": pname,
+                            "metamask_address": mm_addr,
                             "status": "Skipped",
                             "reason": f"Verified on {ver.get('source', 'dapp.4dlabs.space')}: already checked in today",
                         }
@@ -892,6 +899,7 @@ def _execute_buzz_sequence(
                 "type": "result",
                 "profile_id": pid,
                 "profile_name": pname,
+                "metamask_address": mm_addr,
                 "status": "Skipped",
                 "reason": outcome.error or "Already checked in today",
             }

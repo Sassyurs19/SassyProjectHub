@@ -8,6 +8,8 @@ import { CommandDeckState, createDeckLine, DeckLineTone } from "./CommandDeckMod
 const INITIAL_DECK: CommandDeckState = {
   open: false,
   mode: "buzz",
+  projectSlug: "4dlabs",
+  region: "ASN",
   title: "4DLabs · Live Buzz",
   busy: false,
   finished: false,
@@ -23,22 +25,33 @@ const INITIAL_DECK: CommandDeckState = {
 function shortAddr(addr?: string) {
   if (!addr) return "";
   if (addr.length <= 14) return addr;
-  return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
+  return `${addr.slice(0, 6)}..${addr.slice(-4)}`;
+}
+
+function fmtIdx(index: number | undefined, total: number | undefined) {
+  const width = String(total || 10).length;
+  const idx = index ? String(index).padStart(width, "0") : "-".repeat(width);
+  const tot = total ? String(total).padStart(width, "0") : "--";
+  return `[${idx}/${tot}]`;
 }
 
 export function useCommandDeck() {
   const [deck, setDeck] = useState<CommandDeckState>(INITIAL_DECK);
   const lineIdRef = useRef(0);
+  const totalRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
 
-  const pushLine = useCallback((text: string, tone: DeckLineTone = "cmd") => {
-    lineIdRef.current += 1;
-    const entry = createDeckLine(lineIdRef.current, text, tone);
-    setDeck((prev) => ({
-      ...prev,
-      lines: [...prev.lines.slice(-24), entry],
-    }));
-  }, []);
+  const pushLine = useCallback(
+    (text: string, tone: DeckLineTone = "cmd", tag = "proc") => {
+      lineIdRef.current += 1;
+      const entry = createDeckLine(lineIdRef.current, text, tone, tag);
+      setDeck((prev) => ({
+        ...prev,
+        lines: [...prev.lines.slice(-24), entry],
+      }));
+    },
+    []
+  );
 
   const closeDeck = useCallback(() => {
     setDeck((prev) => ({ ...prev, open: false }));
@@ -65,42 +78,60 @@ export function useCommandDeck() {
       seenDoneRef?: { current: boolean }
     ) => {
       if (ev.type === "start") {
+        const nextTotal = ev.total || totalRef.current || 0;
+        totalRef.current = nextTotal;
         setDeck((prev) => ({
           ...prev,
-          total: ev.total || prev.total || 0,
+          total: nextTotal || prev.total,
         }));
         pushLine(
           mode === "verify"
-            ? `verify_queue --count ${ev.total || 0}`
-            : `buzz_queue --target ${ev.project || "4dlabs"} --count ${ev.total || 0}`,
-          "cmd"
+            ? `session ready · ${nextTotal} wallet(s) queued`
+            : `session ready · ${nextTotal} wallet(s) queued`,
+          "cmd",
+          "init"
         );
       } else if (ev.type === "log") {
         const msg = ev.message || "Working...";
-        const isWait = /wait|cool|rate limit|privy limit/i.test(msg);
-        pushLine(msg, isWait ? "wait" : "cmd");
+        const isWait = /wait|cool|rate limit|privy|429/i.test(msg);
+        const tag = /bsc|on-chain/i.test(msg)
+          ? "bsc.rpc"
+          : /privy/i.test(msg)
+            ? "privy"
+            : /sign/i.test(msg)
+              ? "signer"
+              : "engine";
+        pushLine(msg, isWait ? "wait" : "cmd", tag);
       } else if (ev.type === "progress") {
+        const nextTotal = ev.total || totalRef.current;
+        if (nextTotal) totalRef.current = nextTotal;
         setDeck((prev) => ({
           ...prev,
-          total: ev.total || prev.total,
+          total: nextTotal || prev.total,
         }));
+        const slot = fmtIdx(ev.index, nextTotal);
+        const addr = ev.metamask_address ? ` (${shortAddr(ev.metamask_address)})` : "";
         pushLine(
-          `[${ev.index ?? "?"}/${ev.total ?? "?"}] ${ev.profile_name || "wallet"}`,
-          "cmd"
+          `${ev.profile_name || "wallet"}${addr} — ${
+            mode === "verify" ? "verifying siwe & on-chain..." : "checking state & signing..."
+          }`,
+          "cmd",
+          slot
         );
       } else if (ev.type === "result") {
         const status = ev.status || "";
+        const addr = ev.metamask_address ? ` · ${shortAddr(ev.metamask_address)}` : "";
         if (mode === "verify") {
           if (status === "VerifiedPending" && ev.profile_id && pendingCollector) {
             pendingCollector.push(ev.profile_id);
           }
           const score =
             ev.website_score !== null && ev.website_score !== undefined
-              ? ` · ${ev.website_score} pts`
+              ? ` · ${ev.website_score.toLocaleString()} pts`
               : "";
           const rank =
             ev.cumulative_rank && ev.cumulative_rank > 0
-              ? ` · #${ev.cumulative_rank}`
+              ? ` · #${ev.cumulative_rank.toLocaleString()}`
               : "";
           if (status === "VerifiedDone") {
             setDeck((prev) => ({
@@ -108,60 +139,60 @@ export function useCommandDeck() {
               current: prev.current + 1,
               stats: { ...prev.stats, ok: prev.stats.ok + 1 },
             }));
-            pushLine(`${ev.profile_name}: Checked in${score}${rank}`, "ok");
+            pushLine(`${ev.profile_name}${addr} · checked in${score}${rank}`, "ok", "verified");
           } else if (status === "VerifiedPending") {
             setDeck((prev) => ({
               ...prev,
               current: prev.current + 1,
               stats: { ...prev.stats, skip: prev.stats.skip + 1 },
             }));
-            pushLine(`${ev.profile_name}: Pending buzz${score}${rank}`, "skip");
+            pushLine(`${ev.profile_name}${addr} · pending today${score}${rank}`, "skip", "pending");
           } else if (status === "Skipped") {
             setDeck((prev) => ({
               ...prev,
               current: prev.current + 1,
               stats: { ...prev.stats, skip: prev.stats.skip + 1 },
             }));
-            pushLine(`${ev.profile_name}: ${ev.reason || "Skipped"}`, "skip");
+            pushLine(`${ev.profile_name}${addr} · ${ev.reason || "skipped"}`, "skip", "skip");
           } else {
             setDeck((prev) => ({
               ...prev,
               current: prev.current + 1,
               stats: { ...prev.stats, fail: prev.stats.fail + 1 },
             }));
-            pushLine(`${ev.profile_name}: ${ev.error || "Check failed"}`, "fail");
+            pushLine(`${ev.profile_name}${addr} · ${ev.error || "verify failed"}`, "fail", "error");
           }
         } else {
           if (status === "Success") {
-            const tx = ev.tx_hash ? ` · ${shortAddr(ev.tx_hash)}` : "";
+            const tx = ev.tx_hash ? ` · tx ${shortAddr(ev.tx_hash)}` : "";
             setDeck((prev) => ({
               ...prev,
               current: prev.current + 1,
               stats: { ...prev.stats, ok: prev.stats.ok + 1 },
             }));
-            pushLine(`${ev.profile_name}: +${ev.score_delta ?? 5} pts${tx}`, "ok");
+            pushLine(`${ev.profile_name}${addr} · +${ev.score_delta ?? 5} pts${tx}`, "ok", "confirm");
           } else if (status === "Skipped") {
             setDeck((prev) => ({
               ...prev,
               current: prev.current + 1,
               stats: { ...prev.stats, skip: prev.stats.skip + 1 },
             }));
-            pushLine(`${ev.profile_name}: ${ev.reason || "Already done"}`, "skip");
+            pushLine(`${ev.profile_name}${addr} · ${ev.reason || "already checked in"}`, "skip", "skip");
           } else {
             setDeck((prev) => ({
               ...prev,
               current: prev.current + 1,
               stats: { ...prev.stats, fail: prev.stats.fail + 1 },
             }));
-            pushLine(`${ev.profile_name}: ${ev.error || "Failed"}`, "fail");
+            pushLine(`${ev.profile_name}${addr} · ${ev.error || "tx failed"}`, "fail", "error");
           }
         }
       } else if (ev.type === "done") {
         if (seenDoneRef) seenDoneRef.current = true;
         const summary =
           mode === "verify"
-            ? `${ev.done_today ?? 0} checked in · ${ev.pending_today ?? 0} pending · ${ev.unready ?? 0} skipped/err`
-            : `${ev.success ?? 0} success · ${ev.skipped ?? 0} skipped · ${ev.failed ?? 0} failed`;
+            ? `${ev.done_today ?? 0} checked in · ${ev.pending_today ?? 0} pending · ${ev.unready ?? 0} err/skip`
+            : `${ev.success ?? 0} confirmed · ${ev.skipped ?? 0} skipped · ${ev.failed ?? 0} failed`;
         setDeck((prev) => ({
           ...prev,
           busy: false,
@@ -169,7 +200,7 @@ export function useCommandDeck() {
           current: prev.total > 0 ? prev.total : prev.current,
           summary,
         }));
-        pushLine(summary, "done");
+        pushLine(summary, "done", "exit 0");
       } else if (ev.type === "error") {
         if (seenDoneRef) seenDoneRef.current = true;
         const msg = ev.detail || "Stream error.";
@@ -179,7 +210,7 @@ export function useCommandDeck() {
           finished: true,
           summary: msg,
         }));
-        pushLine(msg, "fail");
+        pushLine(msg, "fail", "exit 1");
       }
     },
     [pushLine]
@@ -207,16 +238,20 @@ export function useCommandDeck() {
       const controller = new AbortController();
       abortRef.current = controller;
       const seenDone = { current: false };
+      totalRef.current = estimatedTotal;
       lineIdRef.current += 1;
       const bootLine = createDeckLine(
         lineIdRef.current,
-        `connect --project ${slug} --region ${region}`,
-        "cmd"
+        `connecting vault + bsc rpc (${region})...`,
+        "cmd",
+        "init"
       );
 
       setDeck({
         open: true,
         mode: "buzz",
+        projectSlug: slug,
+        region,
         title,
         busy: true,
         finished: false,
@@ -243,7 +278,7 @@ export function useCommandDeck() {
             finished: true,
             summary: "Stream closed before completion summary.",
           }));
-          pushLine("Connection ended early — check history.", "fail");
+          pushLine("connection closed early — inspect history", "fail", "eof");
         }
         if (onComplete) await onComplete();
       } catch (err) {
@@ -258,7 +293,7 @@ export function useCommandDeck() {
           finished: true,
           summary: msg,
         }));
-        pushLine(msg, "fail");
+        pushLine(msg, "fail", "exit 1");
       } finally {
         if (abortRef.current === controller) {
           abortRef.current = null;
@@ -289,16 +324,19 @@ export function useCommandDeck() {
       abortRef.current = controller;
       const pendingIds: string[] = [];
       const seenDone = { current: false };
+      totalRef.current = estimatedTotal;
       lineIdRef.current += 1;
       const bootLine = createDeckLine(
         lineIdRef.current,
-        `verify --source dapp.4dlabs.space,bsc`,
-        "cmd"
+        `handshaking dapp.4dlabs.space & bsc logs...`,
+        "cmd",
+        "init"
       );
 
       setDeck({
         open: true,
         mode: "verify",
+        projectSlug: slug,
         title,
         busy: true,
         finished: false,
@@ -325,7 +363,7 @@ export function useCommandDeck() {
             finished: true,
             summary: "Stream closed before completion summary.",
           }));
-          pushLine("Sync interrupted — retry remaining wallets.", "fail");
+          pushLine("sync interrupted — retry pending wallets", "fail", "eof");
         }
         if (onComplete) await onComplete(pendingIds);
       } catch (err) {
@@ -340,7 +378,7 @@ export function useCommandDeck() {
           finished: true,
           summary: msg,
         }));
-        pushLine(msg, "fail");
+        pushLine(msg, "fail", "exit 1");
       } finally {
         if (abortRef.current === controller) {
           abortRef.current = null;

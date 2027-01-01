@@ -9,7 +9,8 @@ export const metadata: Metadata = {
   description:
     "SassyProject Hub — Web3 workspace manager for Chrome profiles, encrypted key vaults, daily Buzz check-ins, analytics, and history.",
   icons: {
-    icon: "/logo.png",
+    icon: "/brand-icon.png",
+    apple: "/brand-icon.png",
   },
 };
 

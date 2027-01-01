@@ -211,21 +211,22 @@ export default function LandingPage() {
         </div>
 
         {/* Floating Render-Style Console Preview Card */}
-        <div id="preview" className="animate-float-slow mx-auto mt-14 max-w-4xl">
-          <div className="overflow-hidden rounded-2xl border border-zinc-800/60 bg-[#050505]/95 shadow-[0_24px_90px_rgba(255,255,255,0.08)] backdrop-blur-xl">
-            <div className="flex items-center justify-between border-b border-zinc-800/60 bg-zinc-950 px-5 py-3">
+        <div id="preview" className="mx-auto mt-14 max-w-4xl">
+          <div className="overflow-hidden rounded-2xl border border-zinc-800/80 bg-[#050507] shadow-[0_24px_90px_rgba(0,0,0,0.9)]">
+            <div className="flex items-center justify-between border-b border-zinc-800/80 bg-[#0c0c0f] px-5 py-3">
               <div className="flex items-center gap-3">
-                <div className="flex gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
+                <div className="flex gap-1.5" aria-hidden="true">
+                  <span className="h-2.5 w-2.5 rounded-full bg-rose-500/75" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-400/75" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/75" />
                 </div>
                 <span className="inline-flex items-center gap-1.5 font-[family-name:var(--font-mono)] text-[11px] text-zinc-400">
-                  <Terminal className="h-3.5 w-3.5 text-white" />
-                  project-hub / projects / 4dlabs / buzz-fixture
+                  <Terminal className="h-3.5 w-3.5 text-zinc-300" />
+                  sassy@hub:~/workspaces/4dlabs — zsh
                 </span>
               </div>
-              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold text-emerald-300">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-semibold text-emerald-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                 LIVE ENGINE
               </span>
             </div>
@@ -233,8 +234,8 @@ export default function LandingPage() {
             <div className="grid gap-6 p-6 md:grid-cols-12">
               <div className="flex flex-col justify-between space-y-3 md:col-span-5">
                 <div className="space-y-2.5">
-                  <div className="flex w-full items-center gap-3 rounded-xl border border-white/40 bg-black p-3.5 text-left ring-1 ring-white/15">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800/60 bg-zinc-950 p-1.5">
+                  <div className="flex w-full items-center gap-3 rounded-xl border border-zinc-700/80 bg-black p-3.5 text-left">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-800/80 bg-zinc-950 p-1.5">
                       <img
                         src="/4dlabs-logo.png"
                         alt="4DLabs"
@@ -256,46 +257,59 @@ export default function LandingPage() {
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5 font-[family-name:var(--font-mono)] text-[11px]">
-                  <div className="rounded-xl border border-zinc-800/60 bg-black p-3">
+                  <div className="rounded-xl border border-zinc-800/70 bg-black p-3">
                     <div className="text-[10px] text-zinc-500">WALLETS</div>
                     <div className="mt-1 text-base font-bold text-white">20 Ready</div>
                   </div>
-                  <div className="rounded-xl border border-zinc-800/60 bg-black p-3">
+                  <div className="rounded-xl border border-zinc-800/70 bg-black p-3">
                     <div className="text-[10px] text-zinc-500">ENCRYPTION</div>
                     <div className="mt-1 text-base font-bold text-white">AES-GCM</div>
                   </div>
                 </div>
               </div>
 
-              <div className="flex flex-col justify-between overflow-x-auto rounded-xl border border-zinc-800/60 bg-black p-3.5 font-[family-name:var(--font-mono)] text-[10px] leading-relaxed sm:p-4 sm:text-[11px] md:col-span-7">
+              <div className="flex flex-col justify-between overflow-x-auto rounded-xl border border-zinc-800/80 bg-[#020203] p-3.5 font-[family-name:var(--font-mono)] text-[10px] leading-relaxed sm:p-4 sm:text-[11px] md:col-span-7">
                 <div>
-                  <div className="mb-3 flex items-center justify-between gap-2 border-b border-zinc-800/60 pb-2">
-                    <span className="text-zinc-500">
-                      $ buzz --project 4dlabs --region ASN
+                  <div className="mb-3 flex items-center justify-between gap-2 border-b border-zinc-800/70 pb-2">
+                    <span className="text-zinc-300">
+                      <span className="text-emerald-400">➜</span>{" "}
+                      <span className="text-zinc-500">~/4dlabs $</span> hub buzz --region ASN --count 20
                     </span>
-                    <span className="rounded bg-white px-2 py-0.5 text-[10px] font-semibold text-black">
-                      4DLabs
+                    <span className="rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[9.5px] font-medium text-zinc-300">
+                      tty0
                     </span>
                   </div>
 
-                  <div className="space-y-1">
-                    <div className="text-zinc-300">
-                      [01/20] Backup 01 (Profile 23) → <span className="text-emerald-400">SUCCESS</span> · +5 pts · 0xbf86...Ce5D
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2 text-zinc-300">
+                      <span className="text-zinc-600">12:45:35</span>
+                      <span className="text-emerald-400">✓</span>
+                      <span className="text-zinc-500">[01/20]</span>
+                      <span>Backup 01 · +5 pts · tx 0xbf86..Ce5D</span>
                     </div>
-                    <div className="text-zinc-300">
-                      [02/20] Backup 02 (Profile 27) → <span className="text-emerald-400">SUCCESS</span> · +5 pts · 0xbe1b...D538
+                    <div className="flex items-center gap-2 text-zinc-300">
+                      <span className="text-zinc-600">12:45:37</span>
+                      <span className="text-emerald-400">✓</span>
+                      <span className="text-zinc-500">[02/20]</span>
+                      <span>Backup 02 · +5 pts · tx 0xbe1b..D538</span>
                     </div>
-                    <div className="text-zinc-500">
-                      [05/20] Backup 05 (Profile 33) → <span className="text-zinc-400">SKIPPED</span> (already checked in today)
+                    <div className="flex items-center gap-2 text-zinc-400">
+                      <span className="text-zinc-600">12:45:38</span>
+                      <span className="text-sky-400">·</span>
+                      <span className="text-zinc-500">[05/20]</span>
+                      <span>Backup 05 · already checked in (utc)</span>
                     </div>
-                    <div className="text-zinc-300">
-                      [20/20] Backup 20 (Profile 41) → <span className="text-emerald-400">SUCCESS</span> · +5 pts · 0xC717...0f01
+                    <div className="flex items-center gap-2 text-zinc-300">
+                      <span className="text-zinc-600">12:45:41</span>
+                      <span className="text-emerald-400">✓</span>
+                      <span className="text-zinc-500">[20/20]</span>
+                      <span>Backup 20 · +5 pts · tx 0xC717..0f01</span>
                     </div>
                   </div>
                 </div>
 
-                <div className="mt-4 border-t border-zinc-800/60 pt-2.5 text-white">
-                  ✓ Completed Batch · Privy Token Cached · Zero Duplicate Gas Spent
+                <div className="mt-4 border-t border-zinc-800/70 pt-2.5 text-emerald-400">
+                  ➜ ~/4dlabs ✔ completed (exit 0) · zero duplicate gas spent
                 </div>
               </div>
             </div>
